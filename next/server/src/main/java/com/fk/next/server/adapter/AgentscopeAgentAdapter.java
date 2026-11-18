@@ -1,0 +1,116 @@
+package com.fk.next.server.adapter;
+
+import com.fk.next.server.agent.AgentSessionManager;
+import com.fk.next.server.port.AgentPort;
+import com.fk.next.server.port.AgentPort.AgentStreamEvent.Type;
+import io.agentscope.core.ReActAgent;
+import io.agentscope.core.event.AgentResultEvent;
+import io.agentscope.core.event.ConfirmResult;
+import io.agentscope.core.event.RequireUserConfirmEvent;
+import io.agentscope.core.event.TextBlockDeltaEvent;
+import io.agentscope.core.message.Msg;
+import io.agentscope.core.message.MsgRole;
+import io.agentscope.core.state.AgentStateStore;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+/**
+ * AgentPort 的 AgentScope 实现——产品内唯一 import 框架的层。
+ * 事件流经 AgentSessionManager（F1 会话映射 + F4 实例隔离）。
+ */
+public class AgentscopeAgentAdapter implements AgentPort {
+
+    private static final Logger log = LoggerFactory.getLogger(AgentscopeAgentAdapter.class);
+
+    private final AgentSessionManager sessions;
+    private final AgentStateStore stateStore;
+    /** 会话级挂起确认：confirmId → 框架确认事件（挂起态在内存，恢复走 metadata 注入） */
+    private final Map<String, PendingConfirm> pendingConfirms = new ConcurrentHashMap<>();
+
+    public AgentscopeAgentAdapter(AgentSessionManager sessions, AgentStateStore stateStore) {
+        this.sessions = sessions;
+        this.stateStore = stateStore;
+    }
+
+    @Override
+    public RunHandle ask(String sessionId, String question, EventSink sink) {
+        String runId = "run-" + UUID.randomUUID();
+        ReActAgent agent = sessions.forSession(sessionId);
+        AtomicBoolean cancelled = new AtomicBoolean(false);
+
+        sink.onEvent(new AgentStreamEvent(AgentPort.AgentStreamEvent.Type.RUN_STARTED, runId, null, null, null, null, null));
+
+        agent.streamEvents(List.of(
+                        Msg.builder().role(MsgRole.USER).textContent(question).build()))
+                .subscribe(
+                        ev -> {
+                            if (cancelled.get()) {
+                                return;
+                            }
+                            if (ev instanceof RequireUserConfirmEvent confirm) {
+                                String confirmId = "cfm-" + UUID.randomUUID();
+                                pendingConfirms.put(sessionId, new PendingConfirm(confirmId, confirm));
+                                sink.onEvent(new AgentStreamEvent(AgentPort.AgentStreamEvent.Type.CONFIRM_REQUIRED, runId, null,
+                                        null, null, null,
+                                        new ConfirmRequest(confirmId, firstTool(confirm),
+                                                confirm.getToolCalls().stream()
+                                                        .map(t -> new ToolCallInfo(t.getId(), t.getName(),
+                                                                String.valueOf(t.getInput()), null))
+                                                        .toList())));
+                            } else if (ev instanceof TextBlockDeltaEvent d) {
+                                sink.onEvent(new AgentStreamEvent(AgentPort.AgentStreamEvent.Type.TEXT_DELTA, runId,
+                                        d.getReplyId(), d.getDelta(), null, null, null));
+                            } else if (ev instanceof AgentResultEvent r) {
+                                sink.onEvent(new AgentStreamEvent(AgentPort.AgentStreamEvent.Type.TEXT_DONE, runId, null,
+                                        null, r.getResult().getTextContent(), null, null));
+                            }
+                            // TOOL_* 事件类型留给工具执行器事件接入（M1 完整化）
+                        },
+                        err -> {
+                            log.error("[sid={}] run {} error", sessionId, runId, err);
+                            sink.onEvent(new AgentStreamEvent(AgentPort.AgentStreamEvent.Type.RUN_ERROR, runId, null,
+                                    null, String.valueOf(err.getMessage()), null, null));
+                        },
+                        () -> sink.onEvent(new AgentStreamEvent(AgentPort.AgentStreamEvent.Type.RUN_FINISHED, runId, null,
+                                null, null, null, null)));
+
+        return () -> {
+            cancelled.set(true);
+            agent.interrupt();
+        };
+    }
+
+    @Override
+    public void resumeConfirm(String sessionId, String confirmId, boolean approved) {
+        PendingConfirm pending = pendingConfirms.remove(sessionId);
+        if (pending == null || !pending.confirmId().equals(confirmId)) {
+            throw new IllegalStateException("no pending confirm " + confirmId + " for session " + sessionId);
+        }
+        // spike 验证的恢复路径：metadata 注入 ConfirmResult
+        ConfirmResult result = new ConfirmResult(approved, pending.event().getToolCalls().get(0));
+        Msg resume = Msg.builder()
+                .role(MsgRole.USER)
+                .textContent(approved ? "[已确认，请继续]" : "[已拒绝，不要执行]")
+                .metadata(Map.of("agentscope_confirm_results", List.of(result)))
+                .build();
+        sessions.forSession(sessionId).streamEvents(List.of(resume))
+                .blockLast(java.time.Duration.ofMinutes(3));
+    }
+
+    @Override
+    public boolean hasSessionState(String sessionId) {
+        return stateStore.exists("kb-assistant", sessionId);
+    }
+
+    private String firstTool(RequireUserConfirmEvent confirm) {
+        return confirm.getToolCalls().isEmpty() ? "?" : confirm.getToolCalls().get(0).getName();
+    }
+
+    private record PendingConfirm(String confirmId, RequireUserConfirmEvent event) {}
+}

@@ -1,0 +1,67 @@
+package com.fk.next.server.config;
+
+import com.fk.next.server.agent.AgentSessionManager;
+import com.fk.next.server.adapter.AgentscopeAgentAdapter;
+import com.fk.next.server.port.AgentPort;
+import com.fk.next.server.tool.KbSearchTool;
+import io.agentscope.core.ReActAgent;
+import io.agentscope.core.model.Model;
+import io.agentscope.core.state.AgentStateStore;
+import io.agentscope.core.tool.Toolkit;
+import io.agentscope.extensions.jdbc.dialect.vendor.H2Dialect;
+import io.agentscope.extensions.jdbc.state.JdbcAgentStateStore;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+import javax.sql.DataSource;
+
+/**
+ * Agent 装配线（产品形态，沿 spike 验证的全部模式）：
+ *  - AgentStateStore：JDBC（H2/MySQL/PG 方言切换）
+ *  - 模板 Agent：starter 的 Model + 自有 Toolkit；无 stateStore（模板不可运行）
+ *  - AgentSessionManager：F1 会话映射 + F4 实例隔离
+ *  - AgentPort：对外唯一出口（C1）
+ */
+@Configuration
+public class AgentConfig {
+
+    @Bean
+    public AgentStateStore agentStateStore(DataSource dataSource) {
+        H2Dialect dialect = new H2Dialect();
+        dialect.bindDataSource(dataSource);
+        return new JdbcAgentStateStore(dataSource, dialect, true);
+    }
+
+    @Bean
+    public Toolkit kbToolkit() {
+        Toolkit toolkit = new Toolkit();
+        toolkit.registerTool(new KbSearchTool());
+        return toolkit;
+    }
+
+    /** 模板 agent：会话实例由 AgentSessionManager 派生（F1/F4） */
+    @Bean
+    public ReActAgent agentTemplate(Model model,
+                                    Toolkit toolkit,
+                                    @Value("${agentscope.agent.sys-prompt:}") String sysPrompt) {
+        return ReActAgent.builder()
+                .name("kb-assistant")
+                .sysPrompt(sysPrompt)
+                .model(model)
+                .toolkit(toolkit)
+                .maxIters(10)
+                .build();
+    }
+
+    @Bean
+    public AgentSessionManager agentSessionManager(ReActAgent agentTemplate,
+                                                   AgentStateStore stateStore) {
+        return new AgentSessionManager(agentTemplate, stateStore);
+    }
+
+    @Bean
+    public AgentPort agentPort(AgentSessionManager sessions, AgentStateStore stateStore) {
+        return new AgentscopeAgentAdapter(sessions, stateStore);
+    }
+}

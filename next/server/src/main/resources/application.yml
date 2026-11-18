@@ -1,0 +1,41 @@
+spring:
+  application:
+    name: fk-next-server
+  datasource:
+    # M0 开发态：H2 文件库；生产切 MySQL/PG（schema-mysql.sql 就位后）
+    url: jdbc:h2:file:./data/fk-next;MODE=MySQL;AUTO_SERVER=TRUE
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ""
+
+server:
+  port: 18080
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+
+# AgentScope 装配（钥匙经 spike 反解：agent.enabled + model.provider）
+agentscope:
+  agent:
+    enabled: true
+    name: kb-assistant
+    sys-prompt: |
+      你是企业知识库助手。回答必须基于 kb_search 工具返回的知识块，引用块 id 与来源。
+      检索结果冲突时优先采用更新日期的来源并指出冲突。删除类操作需等待用户确认。
+  model:
+    provider: openai
+  openai:
+    base-url: ${AGENTSCOPE_OPENAI_BASE_URL:}
+    api-key: ${AGENTSCOPE_OPENAI_API_KEY:}
+    model-name: ${AGENTSCOPE_OPENAI_MODEL:qwen-plus}
+    stream: true
+  agui:
+    path-prefix: /agui
+
+logging:
+  level:
+    root: INFO
+    io.agentscope: INFO
