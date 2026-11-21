@@ -1,34 +1,114 @@
 <template>
-  <div class="shell">
-    <aside class="side">
-      <h1>FK 3.0</h1>
-      <nav>
-        <router-link to="/qa">问答</router-link>
-        <router-link to="/editor">编辑器</router-link>
+  <div class="layout">
+    <aside class="aside">
+      <div class="logo">
+        <div class="logo-icon">FK</div>
+        <div class="logo-text">
+          <div class="logo-name">Fast Knowledge</div>
+          <div class="logo-sub">3.0 · 知识工作平台</div>
+        </div>
+      </div>
+      <nav class="side-menu">
+        <router-link to="/qa" class="menu-item" :class="{ active: route.path === '/qa' }">
+          <span class="mi-icon">💬</span><span>知识问答</span>
+        </router-link>
+        <router-link to="/editor" class="menu-item" :class="{ active: route.path === '/editor' }">
+          <span class="mi-icon">📝</span><span>页面编辑</span>
+        </router-link>
       </nav>
-      <p class="ver">M0 骨架 · develop_3.0.0</p>
+      <div class="aside-note">
+        <p>M0 骨架</p>
+        <p class="aside-note__sub">develop_3.0.0</p>
+      </div>
     </aside>
-    <main class="main">
-      <router-view />
-    </main>
+    <div class="main-shell">
+      <header class="header">
+        <span class="header-title">{{ pageTitle }}</span>
+        <button class="theme-btn" @click="toggleTheme" :title="theme === 'light' ? '切暗色' : '切浅色'">
+          {{ theme === 'light' ? '🌙' : '☀️' }}
+        </button>
+      </header>
+      <main class="main-content">
+        <router-view />
+      </main>
+    </div>
   </div>
 </template>
 
 <script setup>
+import { ref, computed } from 'vue';
+import { useRoute } from 'vue-router';
+
+const route = useRoute();
+const theme = ref(localStorage.getItem('fk-theme') || 'light');
+const toggleTheme = () => window.__toggleTheme();
+
+const pageTitle = computed(() =>
+    route.path === '/editor' ? '页面编辑' : '知识问答');
 </script>
 
-<style>
-* { box-sizing: border-box; }
-body { margin: 0; font-family: system-ui, "Segoe UI", "Microsoft YaHei", sans-serif; }
-.shell { display: flex; height: 100vh; }
-.side {
-    width: 200px; padding: 16px; background: #1c2430; color: #cbd5e1;
-    display: flex; flex-direction: column; gap: 12px;
+<style scoped>
+.layout { display: flex; height: 100vh; background: var(--fk-page-bg); }
+
+.aside {
+    width: var(--fk-sidebar-width);
+    background: var(--fk-sidebar-bg);
+    border-right: 1px solid var(--fk-border);
+    display: flex;
+    flex-direction: column;
 }
-.side h1 { color: #fff; font-size: 18px; margin: 4px 0; }
-.side nav { display: flex; flex-direction: column; gap: 4px; }
-.side nav a { color: #cbd5e1; text-decoration: none; padding: 8px 10px; border-radius: 6px; }
-.side nav a.router-link-active { background: #2c3a4d; color: #fff; }
-.side .ver { margin-top: auto; font-size: 12px; opacity: 0.5; }
-.main { flex: 1; overflow: auto; padding: 24px; background: #f7f8fa; }
+.logo {
+    display: flex; align-items: center; gap: 10px;
+    padding: 18px 16px; border-bottom: 1px solid var(--fk-border);
+}
+.logo-icon {
+    width: 32px; height: 32px; border-radius: 8px;
+    background: var(--fk-primary); color: #fff;
+    font-size: 12px; font-weight: 700;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+}
+.logo-name { color: var(--fk-text-primary); font-size: 14px; font-weight: 600; }
+.logo-sub { color: var(--fk-text-secondary); font-size: 12px; }
+
+.side-menu { padding: 8px; display: flex; flex-direction: column; gap: 2px; }
+.menu-item {
+    display: flex; align-items: center; gap: 10px;
+    padding: 10px 12px; margin: 2px 0;
+    border-radius: 8px;
+    color: var(--fk-text-regular); text-decoration: none;
+    font-size: 14px;
+    transition: background-color 0.2s ease, border-right-color 0.2s ease;
+    border-right: 3px solid transparent;
+}
+.menu-item:hover { background: var(--fk-menu-hover-bg); }
+.menu-item.active {
+    background: var(--fk-menu-active-bg);
+    border-right: 3px solid var(--fk-primary);
+    color: var(--fk-primary); font-weight: 600;
+}
+.mi-icon { width: 20px; text-align: center; }
+
+.aside-note {
+    margin-top: auto; padding: 14px 16px;
+    border-top: 1px solid var(--fk-border);
+    color: var(--fk-text-secondary); font-size: 12px;
+}
+.aside-note p { margin: 2px 0; }
+.aside-note__sub { opacity: 0.7; }
+
+.main-shell { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.header {
+    display: flex; justify-content: space-between; align-items: center;
+    height: var(--fk-header-height); padding: 0 20px;
+    background: var(--fk-header-bg);
+    border-bottom: 1px solid var(--fk-border);
+    flex-shrink: 0;
+}
+.header-title { font-size: 16px; font-weight: 600; color: var(--fk-text-primary); }
+.theme-btn {
+    background: none; border: 1px solid var(--fk-border); border-radius: 50%;
+    width: 32px; height: 32px; cursor: pointer; font-size: 14px;
+}
+.main-content { flex: 1; overflow: auto; padding: 20px 24px; }
 </style>

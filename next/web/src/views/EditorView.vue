@@ -152,15 +152,57 @@ export default {
 </script>
 
 <style scoped>
-.editor-page { max-width: 860px; margin: 0 auto; }
+.editor-page { max-width: 960px; margin: 0 auto; }
 .ed-head { display: flex; justify-content: space-between; align-items: center; }
-.ed-head h2 { margin: 0; }
-.actions button { margin-left: 8px; padding: 6px 14px; cursor: pointer; }
-.doc-meta { color: #64748b; font-size: 13px; margin: 8px 0 12px; display: flex; gap: 12px; }
-.doc-meta .st { color: #2563eb; }
-.title-in { border: 1px solid transparent; background: transparent; font-size: 13px; color: inherit; padding: 2px 4px; width: 200px; }
-.title-in:hover, .title-in:focus { border-color: #cbd5e1; outline: none; }
-.editor-host { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 8px 20px; min-height: 420px; }
+.ed-head h2 { margin: 0; font-size: 18px; color: var(--fk-text-primary); }
+.actions button {
+    margin-left: 8px; padding: 7px 16px; cursor: pointer;
+    border: 1px solid var(--fk-border); border-radius: 8px;
+    background: var(--fk-card-bg); color: var(--fk-text-regular); font-size: 13px;
+    transition: all 0.15s ease;
+}
+.actions button:hover:not(:disabled) { border-color: var(--fk-primary); color: var(--fk-primary); }
+.actions button:disabled { opacity: 0.55; cursor: default; }
+.doc-meta {
+    color: var(--fk-text-secondary); font-size: 13px;
+    margin: 10px 0 12px; display: flex; gap: 12px; align-items: center;
+}
+.doc-meta .st { color: var(--fk-primary); }
+.title-in {
+    border: 1px solid transparent; background: transparent;
+    font-size: 13px; color: var(--fk-text-regular);
+    padding: 2px 4px; width: 220px;
+}
+.title-in:hover, .title-in:focus { border-color: var(--fk-border); outline: none; }
+.editor-host {
+    background: var(--fk-card-bg);
+    border: 1px solid var(--fk-border);
+    border-radius: var(--fk-card-radius);
+    box-shadow: var(--fk-card-shadow);
+    padding: 12px 24px; min-height: 480px;
+}
 .md-out-wrap { margin-top: 14px; }
-.md-out-wrap pre { background: #f6f8fa; padding: 12px; white-space: pre-wrap; border-radius: 8px; }
+.md-out-wrap summary { color: var(--fk-text-secondary); font-size: 13px; cursor: pointer; }
+.md-out-wrap pre {
+    background: var(--fk-surface-muted);
+    border: 1px solid var(--fk-border);
+    color: var(--fk-text-regular);
+    padding: 12px; white-space: pre-wrap; border-radius: 8px; font-size: 12px;
+}
+
+/* 暗色：Crepe frame 主题硬编码白底，按 2.x 暗色卡面色覆盖 */
+[data-theme='dark'] .editor-host {
+    background: var(--fk-card-bg);
+}
+[data-theme='dark'] .editor-host :deep(.milkdown),
+[data-theme='dark'] .editor-host :deep(.ProseMirror),
+[data-theme='dark'] .editor-host :deep(.ProseMirror table td),
+[data-theme='dark'] .editor-host :deep(.ProseMirror table th) {
+    background: var(--fk-card-bg);
+    color: var(--fk-text-primary);
+}
+[data-theme='dark'] .editor-host :deep(.ProseMirror table td),
+[data-theme='dark'] .editor-host :deep(.ProseMirror table th) {
+    border-color: var(--fk-border);
+}
 </style>
