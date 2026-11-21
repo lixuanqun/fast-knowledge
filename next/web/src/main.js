@@ -1,26 +1,27 @@
-import { createApp, ref } from 'vue';
+import { createApp } from 'vue';
 import { createRouter, createWebHistory } from 'vue-router';
 import App from './App.vue';
 import EditorView from './views/EditorView.vue';
 import QaView from './views/QaView.vue';
+import LoginView from './views/LoginView.vue';
+import { getToken } from './api/auth.js';
 import './styles/tokens.css';
 
 const router = createRouter({
     history: createWebHistory(),
     routes: [
+        { path: '/login', component: LoginView },
         { path: '/', redirect: '/qa' },
-        { path: '/qa', component: QaView },
-        { path: '/editor', component: EditorView },
+        { path: '/qa', component: QaView, meta: { auth: true, title: '知识问答' } },
+        { path: '/editor', component: EditorView, meta: { auth: true, title: '页面编辑' } },
     ],
 });
 
-// 主题切换（沿 2.x theme store 模式：data-theme 属性 + localStorage）
-const theme = ref(localStorage.getItem('fk-theme') || 'light');
-document.documentElement.setAttribute('data-theme', theme.value);
-window.__toggleTheme = () => {
-    theme.value = theme.value === 'light' ? 'dark' : 'light';
-    document.documentElement.setAttribute('data-theme', theme.value);
-    localStorage.setItem('fk-theme', theme.value);
-};
+// 路由守卫：未登录 → /login
+router.beforeEach((to) => {
+    if (to.meta.auth && !getToken()) return '/login';
+    if (to.path === '/login' && getToken()) return '/qa';
+    return true;
+});
 
 createApp(App).use(router).mount('#app');

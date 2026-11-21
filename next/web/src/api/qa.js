@@ -1,3 +1,4 @@
+import { authHeaders } from './auth.js';
 /**
  * SSE 客户端：消费 next/server 的 /api/qa/ask 流式问答。
  *
@@ -15,7 +16,7 @@ export function askStream({ sessionId, question, onDelta, onEvent, onResult, onE
         try {
             const resp = await fetch('/api/qa/ask', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: authHeaders({ "Content-Type": "application/json" }),
                 body: JSON.stringify({ sessionId, q: question }),
                 signal: ctrl.signal,
             });
@@ -69,7 +70,7 @@ export function askStream({ sessionId, question, onDelta, onEvent, onResult, onE
 export async function confirmRequest(sessionId, confirmId, approved) {
     const resp = await fetch(`/api/qa/confirm/${encodeURIComponent(confirmId)}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({ sessionId, approved: String(approved) }),
     });
     return resp.ok;

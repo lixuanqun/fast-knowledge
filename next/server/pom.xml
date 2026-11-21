@@ -60,6 +60,13 @@
             <version>${agentscope.version}</version>
         </dependency>
 
+        <!-- 认证：java-jwt（沿 2.x 同款库） -->
+        <dependency>
+            <groupId>com.auth0</groupId>
+            <artifactId>java-jwt</artifactId>
+            <version>4.4.0</version>
+        </dependency>
+
         <!-- Web / 数据 / 观测 -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

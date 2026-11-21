@@ -24,9 +24,16 @@
     <div class="main-shell">
       <header class="header">
         <span class="header-title">{{ pageTitle }}</span>
-        <button class="theme-btn" @click="toggleTheme" :title="theme === 'light' ? '切暗色' : '切浅色'">
-          {{ theme === 'light' ? '🌙' : '☀️' }}
-        </button>
+        <div class="header-right">
+          <span class="user-chip" v-if="user">
+            <span class="user-avatar">{{ (user.displayName || user.username || '?').slice(0, 1) }}</span>
+            {{ user.displayName || user.username }}
+          </span>
+          <button class="theme-btn" @click="toggleTheme" :title="theme === 'light' ? '切暗色' : '切浅色'">
+            {{ theme === 'light' ? '🌙' : '☀️' }}
+          </button>
+          <button class="theme-btn" @click="doLogout" title="退出登录">⎋</button>
+        </div>
       </header>
       <main class="main-content">
         <router-view />
@@ -37,11 +44,15 @@
 
 <script setup>
 import { ref, computed } from 'vue';
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
+import { getUser, logout } from './api/auth.js';
 
 const route = useRoute();
+const router = useRouter();
 const theme = ref(localStorage.getItem('fk-theme') || 'light');
+const user = ref(getUser());
 const toggleTheme = () => window.__toggleTheme();
+const doLogout = () => { logout(); router.replace('/login'); };
 
 const pageTitle = computed(() =>
     route.path === '/editor' ? '页面编辑' : '知识问答');
@@ -106,9 +117,21 @@ const pageTitle = computed(() =>
     flex-shrink: 0;
 }
 .header-title { font-size: 16px; font-weight: 600; color: var(--fk-text-primary); }
+.header-right { display: flex; align-items: center; gap: 10px; }
+.user-chip {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 13px; color: var(--fk-text-regular);
+}
+.user-avatar {
+    width: 26px; height: 26px; border-radius: 50%;
+    background: var(--fk-primary-light); color: var(--fk-primary);
+    font-size: 12px; font-weight: 600;
+    display: flex; align-items: center; justify-content: center;
+}
 .theme-btn {
     background: none; border: 1px solid var(--fk-border); border-radius: 50%;
     width: 32px; height: 32px; cursor: pointer; font-size: 14px;
+    color: var(--fk-text-regular);
 }
 .main-content { flex: 1; overflow: auto; padding: 20px 24px; }
 </style>

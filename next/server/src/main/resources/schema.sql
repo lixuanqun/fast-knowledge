@@ -24,3 +24,13 @@ CREATE TABLE IF NOT EXISTS fk_qa_session (
 
 CREATE INDEX IF NOT EXISTS idx_page_space ON fk_page (space_id);
 CREATE INDEX IF NOT EXISTS idx_qa_session ON fk_qa_session (session_id);
+
+CREATE TABLE IF NOT EXISTS fk_user (
+    id            BIGINT       NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    username      VARCHAR(64)  NOT NULL UNIQUE,
+    password_hash VARCHAR(255) NOT NULL,
+    display_name  VARCHAR(64)  NULL,
+    role          VARCHAR(16)  NOT NULL DEFAULT 'USER',
+    status        VARCHAR(16)  NOT NULL DEFAULT 'ACTIVE',
+    created_at    TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
