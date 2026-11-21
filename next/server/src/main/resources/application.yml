@@ -2,11 +2,15 @@ spring:
   application:
     name: fk-next-server
   datasource:
-    # M0 开发态：H2 文件库；生产切 MySQL/PG（schema-mysql.sql 就位后）
+    # M0 开发态：H2 文件库；生产切 MySQL/PG（schema.sql 兼容两种方言）
     url: jdbc:h2:file:./data/fk-next;MODE=MySQL;AUTO_SERVER=TRUE
     driver-class-name: org.h2.Driver
     username: sa
     password: ""
+  sql:
+    init:
+      mode: always          # schema.sql 全部 IF NOT EXISTS，幂等
+      platform: h2
 
 server:
   port: 18080

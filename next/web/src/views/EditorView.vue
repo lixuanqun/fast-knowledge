@@ -5,12 +5,13 @@
       <div class="actions">
         <button @click="aiWrite" :disabled="streaming">✨ AI 流式写入</button>
         <button @click="abortStream" v-if="streaming">■ 中止</button>
+        <button @click="save">💾 保存</button>
         <button @click="exportMd">导出 Markdown</button>
       </div>
     </div>
 
     <div class="doc-meta">
-      <span>页面：{{ docTitle }}</span>
+      <span>页面：<input class="title-in" v-model="docTitle" /></span>
       <span class="st">{{ status }}</span>
     </div>
 
@@ -26,10 +27,14 @@
 <script>
 import { ref, onMounted, onBeforeUnmount } from 'vue';
 import { askStream } from '../api/qa.js';
+import { getPage, createPage, savePage } from '../api/pages.js';
 // 编辑器栈走动态 import（懒加载 450KB + 规避 vite 静态提升与 deps 优化的实例分裂——
 // 静态 import 实测触发 "plugin is not a function"，动态 import 稳定成功，spike 实锤 #5）
 let Crepe, streamingApi = {};
 
+// 路由 ?page=<id> 打开既有页面；否则加载/新建默认演示页
+const urlParams = new URLSearchParams(window.location.search);
+const PAGE_ID = urlParams.get('page') || 'pg-ccebb00f2f5d'; // M0 演示页
 const INITIAL_MD = `# 设备检修制度 v3
 
 A 类设备检修周期为**每 6 个月一次**。
@@ -48,20 +53,35 @@ export default {
     const mdOut = ref('');
     const status = ref('初始化…');
     const streaming = ref(false);
-    const docTitle = ref('检修制度（演示文档）');
+    const docTitle = ref('');
+    const pageId = ref(PAGE_ID);
     let crepe = null;
     let handle = null;
 
     onMounted(async () => {
       try {
-        // 动态加载编辑器栈（懒加载 + 单实例保证）
-        const [crepeMod, streamMod] = await Promise.all([
+        // 动态加载编辑器栈（懒加载 + 单实例保证）+ 页面模型
+        const [crepeMod, streamMod, pageRes] = await Promise.all([
           import('@milkdown/crepe'),
           import('@milkdown/kit/plugin/streaming'),
+          getPage(pageId.value).catch(() => null),
           import('@milkdown/crepe/theme/common/style.css'),
           import('@milkdown/crepe/theme/frame.css'),
         ]);
         Crepe = crepeMod.Crepe;
+        streamingApi = streamMod;
+
+        // 页面模型：有 page 用其内容；没有则创建
+        let initialMd = INITIAL_MD;
+        const page = pageRes;
+        if (page) {
+          docTitle.value = page.title;
+          initialMd = page.contentMd || INITIAL_MD;
+        } else {
+          docTitle.value = '未命名页面';
+          const created = await createPage(docTitle.value, '');
+          pageId.value = created.id;
+        }
         streamingApi = streamMod;
         // spike 验证的装配形态：config 对象 + use(streaming) 整数组（展开陷阱！）
         crepe = new Crepe({ root: editorEl.value, defaultValue: INITIAL_MD });
@@ -117,7 +137,15 @@ export default {
       mdOut.value = crepe?.getMarkdown() ?? '';
     }
 
-    return { editorEl, mdOut, status, streaming, docTitle, aiWrite, abortStream, exportMd };
+    /** 保存到页面模型（fk_page，markdown source of truth） */
+    async function save() {
+      const md = crepe?.getMarkdown() ?? '';
+      const ok = await savePage(pageId.value, docTitle.value, md);
+      status.value = ok ? '已保存 ' + new Date().toLocaleTimeString() : '保存失败';
+      if (ok) exportMd();
+    }
+
+    return { editorEl, mdOut, status, streaming, docTitle, aiWrite, abortStream, exportMd, save };
   },
 };
 
@@ -130,6 +158,8 @@ export default {
 .actions button { margin-left: 8px; padding: 6px 14px; cursor: pointer; }
 .doc-meta { color: #64748b; font-size: 13px; margin: 8px 0 12px; display: flex; gap: 12px; }
 .doc-meta .st { color: #2563eb; }
+.title-in { border: 1px solid transparent; background: transparent; font-size: 13px; color: inherit; padding: 2px 4px; width: 200px; }
+.title-in:hover, .title-in:focus { border-color: #cbd5e1; outline: none; }
 .editor-host { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 8px 20px; min-height: 420px; }
 .md-out-wrap { margin-top: 14px; }
 .md-out-wrap pre { background: #f6f8fa; padding: 12px; white-space: pre-wrap; border-radius: 8px; }
