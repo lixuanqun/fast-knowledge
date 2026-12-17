@@ -70,6 +70,11 @@ public class ConfigController {
         out.put("connectorDir", config.get("connector.dir"));
         out.put("connectorInterval", config.get("connector.interval-minutes").isEmpty()
                 ? "30" : config.get("connector.interval-minutes"));
+        out.put("oidcEnabled", "true".equalsIgnoreCase(config.get("oidc.enabled")));
+        out.put("oidcIssuer", config.get("oidc.issuer"));
+        out.put("oidcClientId", config.get("oidc.client-id"));
+        out.put("ldapEnabled", "true".equalsIgnoreCase(config.get("ldap.enabled")));
+        out.put("ldapUrl", config.get("ldap.url"));
         return out;
     }
 
@@ -106,6 +111,14 @@ public class ConfigController {
         mapIfPresent(body, "connectorEnabled", "connector.enabled", updates);
         mapIfPresent(body, "connectorDir", "connector.dir", updates);
         mapIfPresent(body, "connectorInterval", "connector.interval-minutes", updates);
+        mapIfPresent(body, "oidcEnabled", "oidc.enabled", updates);
+        mapIfPresent(body, "oidcIssuer", "oidc.issuer", updates);
+        mapIfPresent(body, "oidcClientId", "oidc.client-id", updates);
+        mapIfPresent(body, "oidcClientSecret", "oidc.client-secret", updates);
+        mapIfPresent(body, "oidcRedirectUri", "oidc.redirect-uri", updates);
+        mapIfPresent(body, "ldapEnabled", "ldap.enabled", updates);
+        mapIfPresent(body, "ldapUrl", "ldap.url", updates);
+        mapIfPresent(body, "ldapBindTemplate", "ldap.bind-template", updates);
         try {
             config.save(updates);
         } catch (IllegalArgumentException e) {
