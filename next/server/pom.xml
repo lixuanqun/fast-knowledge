@@ -67,6 +67,13 @@
             <version>4.4.0</version>
         </dependency>
 
+        <!-- 文档解析（M1-B 进程内轻解析：PDF 文本层；D9 定案后换 Docling 独立服务，解析接口不变） -->
+        <dependency>
+            <groupId>org.apache.pdfbox</groupId>
+            <artifactId>pdfbox</artifactId>
+            <version>3.0.3</version>
+        </dependency>
+
         <!-- Web / 数据 / 观测 -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

@@ -82,6 +82,23 @@ CREATE TABLE IF NOT EXISTS fk_gap_query (
 
 CREATE INDEX IF NOT EXISTS idx_gap_status ON fk_gap_query (status, occurrences);
 
+-- M1-B 导入文档资产(自动采集路径第一来源:导入 → 解析 → AI 起草 → 人审核)
+-- parsed_text 留存解析产物(溯源 + 可重跑,2.x 解析产物存 OSS 的单机等价物)
+CREATE TABLE IF NOT EXISTS fk_file (
+    id              VARCHAR(64)  NOT NULL PRIMARY KEY,
+    space_id        VARCHAR(64)  NOT NULL DEFAULT 'default',
+    name            VARCHAR(255) NOT NULL,
+    mime            VARCHAR(128) NULL,
+    size_bytes      BIGINT       NOT NULL DEFAULT 0,
+    parsed_text     MEDIUMTEXT   NULL,
+    parse_status    VARCHAR(16)  NOT NULL DEFAULT 'PENDING',   -- PENDING/PARSED/FAILED
+    parse_error     VARCHAR(512) NULL,
+    draft_page_id   VARCHAR(64)  NULL,
+    created_at      TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+ALTER TABLE fk_page ADD COLUMN IF NOT EXISTS source_file_id VARCHAR(64) NULL;
+
 CREATE TABLE IF NOT EXISTS fk_user (
     id            BIGINT       NOT NULL AUTO_INCREMENT PRIMARY KEY,
     username      VARCHAR(64)  NOT NULL UNIQUE,

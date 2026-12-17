@@ -2,7 +2,12 @@
   <div class="review-page">
     <div class="rv-head">
       <h2>审核转正 · AI 起草候选</h2>
-      <button class="btn-primary" @click="openDraftDialog" :disabled="drafting">✨ AI 起草页面</button>
+      <div class="head-actions">
+        <button @click="pickFile" :disabled="importing">📄 导入文档</button>
+        <input type="file" ref="fileInput" class="hidden-file"
+               accept=".txt,.md,.html,.htm,.pdf" @change="onFilePicked" />
+        <button class="btn-primary" @click="openDraftDialog" :disabled="drafting">✨ AI 起草页面</button>
+      </div>
     </div>
 
     <!-- 采纳率观测卡(战略指令 §4.2-2:M0 验收增加"AI 起草采纳率"观测) -->
@@ -113,6 +118,7 @@ import { ref, reactive, onMounted, onBeforeUnmount } from 'vue';
 import { useRouter } from 'vue-router';
 import { listPages, getPage, publishPage, rejectPage, getReviewStats, listGaps, runInspect, ignoreGap as apiIgnoreGap } from '../api/pages.js';
 import { draftStream } from '../api/drafts.js';
+import { importFile } from '../api/files.js';
 
 export default {
   name: 'ReviewView',
@@ -122,6 +128,8 @@ export default {
     const stats = ref(null);
     const gaps = ref([]);
     const inspecting = ref(false);
+    const importing = ref(false);
+    const fileInput = ref(null);
     const expanded = reactive({});
     const previews = reactive({});
 
@@ -234,11 +242,36 @@ export default {
       await refresh();
     }
 
+    /** 导入文档(M1-B):上传 → 服务端解析 → AI 自动起草候选(同步,展示进行态) */
+    function pickFile() {
+      fileInput.value?.click();
+    }
+    async function onFilePicked(ev) {
+      const file = ev.target.files && ev.target.files[0];
+      ev.target.value = ''; // 允许重选同一文件
+      if (!file) return;
+      importing.value = true;
+      try {
+        const r = await importFile(file);
+        if (r.ok && r.body && r.body.drafted) {
+          alert(`导入成功:「${file.name}」已解析并自动起草候选「${r.body.title}」,请审核。`);
+        } else if (r.ok) {
+          alert(`导入完成:解析成功,但 AI 起草未产出(见服务端 fk_draft_task)。`);
+        } else {
+          alert('导入失败(HTTP ' + r.status + '):' + (r.body && r.body.message ? r.body.message : ''));
+        }
+      } finally {
+        importing.value = false;
+        await refresh();
+      }
+    }
+
     return {
-      drafts, stats, gaps, inspecting, expanded, previews,
+      drafts, stats, gaps, inspecting, importing, fileInput, expanded, previews,
       showDialog, drafting, draftTopic, draftMaterial, draftPreview, draftError,
       refresh, openDraftDialog, closeDialog, startDraft, cancelDraft,
       togglePreview, gotoEdit, doPublish, doReject, runInspection, ignoreGap,
+      pickFile, onFilePicked,
     };
   },
 };
@@ -248,6 +281,8 @@ export default {
 .review-page { max-width: 1060px; margin: 0 auto; }
 .rv-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
 .rv-head h2 { margin: 0; font-size: 18px; color: var(--fk-text-primary); }
+.head-actions { display: flex; gap: 8px; align-items: center; }
+.hidden-file { display: none; }
 
 button {
   padding: 7px 14px; cursor: pointer; font-size: 13px;

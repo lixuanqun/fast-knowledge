@@ -56,12 +56,18 @@ public class PageRepository {
 
     /** AI 起草落库：DRAFT + ai_generated + 原始产出快照（溯源 + 转正 edited 比对，验收原则 2） */
     public Page createAiDraft(String spaceId, String title, String contentMd, String aiDraftMd, String sourceSummary) {
+        return createAiDraft(spaceId, title, contentMd, aiDraftMd, sourceSummary, null);
+    }
+
+    /** 带源文件溯源（M1-B 导入文档：草稿 → fk_file 可追） */
+    public Page createAiDraft(String spaceId, String title, String contentMd, String aiDraftMd,
+                              String sourceSummary, String sourceFileId) {
         String id = newId();
         jdbc.update("""
-                INSERT INTO fk_page (id, space_id, title, content_md, status, ai_generated, ai_draft_md, source_summary)
-                VALUES (?,?,?,?,?,?,?,?)""",
+                INSERT INTO fk_page (id, space_id, title, content_md, status, ai_generated, ai_draft_md, source_summary, source_file_id)
+                VALUES (?,?,?,?,?,?,?,?,?)""",
                 id, spaceId, title, contentMd == null ? "" : contentMd,
-                STATUS_DRAFT, 1, aiDraftMd, sourceSummary);
+                STATUS_DRAFT, 1, aiDraftMd, sourceSummary, sourceFileId);
         return findById(id).orElseThrow();
     }
 
