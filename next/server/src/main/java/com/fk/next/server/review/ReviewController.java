@@ -3,6 +3,7 @@ package com.fk.next.server.review;
 import com.fk.next.server.conflict.ConflictRepository;
 import com.fk.next.server.conflict.ConflictService;
 import com.fk.next.server.gap.GapInspectionService;
+import com.fk.next.server.search.SearchService;
 import com.fk.next.server.gap.GapRepository;
 import com.fk.next.server.page.PageRepository;
 import jakarta.servlet.http.HttpServletRequest;
@@ -39,16 +40,19 @@ public class ReviewController {
     private final GapInspectionService inspection;
     private final ConflictRepository conflicts;
     private final ConflictService conflictService;
+    private final SearchService searchService;
 
     public ReviewController(PageRepository pages, ReviewLogRepository reviewLog,
                             GapRepository gaps, GapInspectionService inspection,
-                            ConflictRepository conflicts, ConflictService conflictService) {
+                            ConflictRepository conflicts, ConflictService conflictService,
+                            SearchService searchService) {
         this.pages = pages;
         this.reviewLog = reviewLog;
         this.gaps = gaps;
         this.inspection = inspection;
         this.conflicts = conflicts;
         this.conflictService = conflictService;
+        this.searchService = searchService;
     }
 
     @PostMapping("/api/pages/{id}/publish")
@@ -70,8 +74,10 @@ public class ReviewController {
                     }
                     pages.publish(id);
                     reviewLog.log(id, action, actor(request));
-                    conflictService.detectOnPublish(pages.findById(id).orElseThrow()); // M2-B 冲突感知挂钩
-                    return ResponseEntity.ok(pages.findById(id).orElseThrow());
+                    PageRepository.Page published = pages.findById(id).orElseThrow();
+                    conflictService.detectOnPublish(published); // M2-B 冲突感知挂钩
+                    searchService.reindexPage(published);       // M1-D 块索引挂钩(转正即入检索池)
+                    return ResponseEntity.ok(published);
                 })
                 .orElse(ResponseEntity.notFound().build());
     }

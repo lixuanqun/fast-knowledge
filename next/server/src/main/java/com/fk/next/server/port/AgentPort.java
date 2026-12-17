@@ -49,7 +49,7 @@ public interface AgentPort {
     ) {
         public enum Type {
             RUN_STARTED, TEXT_DELTA, TEXT_DONE, TOOL_CALL_STARTED, TOOL_CALL_DONE,
-            CONFIRM_REQUIRED, RUN_FINISHED, RUN_ERROR
+            CONFIRM_REQUIRED, REFS, RUN_FINISHED, RUN_ERROR
         }
     }
 

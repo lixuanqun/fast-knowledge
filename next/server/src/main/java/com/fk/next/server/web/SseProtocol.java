@@ -23,7 +23,15 @@ public final class SseProtocol {
                     : null);
             case RUN_FINISHED -> event("run_finished", ev.runId(), null);
             case RUN_ERROR -> "ERROR: " + ev.text();
-            default -> null; // TOOL_* M1 接入
+            case TOOL_CALL_STARTED -> event("tool_call_started", ev.runId(), ev.toolCall() != null
+                    ? Map.of("toolCallId", ev.toolCall().toolCallId(), "tool", ev.toolCall().toolName())
+                    : null);
+            case TOOL_CALL_DONE -> event("tool_call_done", ev.runId(), ev.toolCall() != null
+                    ? Map.of("toolCallId", ev.toolCall().toolCallId(), "tool", ev.toolCall().toolName(),
+                             "result", ev.toolCall().resultPreview() == null ? "" : ev.toolCall().resultPreview())
+                    : null);
+            case REFS -> "{\"type\":\"refs\",\"runId\":\"" + (ev.runId() == null ? "" : ev.runId())
+                    + "\",\"data\":" + (ev.text() == null ? "[]" : ev.text()) + "}";
         };
     }
 

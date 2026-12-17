@@ -28,10 +28,13 @@ public class ConflictService {
 
     private final PageRepository pages;
     private final ConflictRepository conflicts;
+    private final com.fk.next.server.search.SearchService searchService;
 
-    public ConflictService(PageRepository pages, ConflictRepository conflicts) {
+    public ConflictService(PageRepository pages, ConflictRepository conflicts,
+                           com.fk.next.server.search.SearchService searchService) {
         this.pages = pages;
         this.conflicts = conflicts;
+        this.searchService = searchService;
     }
 
     /** 转正挂钩:检测新页与既有已发布页的冲突候选 */
@@ -62,6 +65,7 @@ public class ConflictService {
         String status = switch (action) {
             case "REPLACE" -> {
                 pages.supersede(c.oldPageId(), c.newPageId()); // 旧页失效(不删除),取代关系留痕
+                searchService.dropPage(c.oldPageId());          // 被取代页退出检索召回
                 yield ConflictRepository.STATUS_REPLACED;
             }
             case "COEXIST" -> ConflictRepository.STATUS_COEXIST;

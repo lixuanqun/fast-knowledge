@@ -34,23 +34,47 @@ public class AgentConfig {
         return new JdbcAgentStateStore(dataSource, dialect, true);
     }
 
+    /** 每会话 Toolkit 工厂(M1-D):kb_search 实例绑定 sessionId,命中经 CitationBridge 上报为引用 */
     @Bean
-    public Toolkit kbToolkit(KbSearchTool kbSearchTool) {
-        Toolkit toolkit = new Toolkit();
-        toolkit.registerTool(kbSearchTool);
-        return toolkit;
+    public java.util.function.Function<String, Toolkit> sessionToolkitFactory(
+            com.fk.next.server.search.SearchService searchService,
+            com.fk.next.server.gap.GapRepository gapRepository,
+            com.fk.next.server.tool.CitationBridge bridge) {
+        return sessionId -> {
+            Toolkit toolkit = new Toolkit();
+            toolkit.registerTool(new KbSearchTool(searchService, gapRepository, bridge, sessionId));
+            return toolkit;
+        };
     }
 
-    /** 模板 agent：会话实例由 AgentSessionManager 派生（F1/F4） */
+    @Bean
+    public AgentSessionManager agentSessionManager(ReActAgent agentTemplate,
+                                                   ReActAgent draftAgentTemplate,
+                                                   ReActAgent verifyAgentTemplate,
+                                                   AgentStateStore stateStore,
+                                                   java.util.function.Function<String, Toolkit> sessionToolkitFactory) {
+        return new AgentSessionManager(
+                java.util.Map.of(
+                        "kb-assistant", new AgentSessionManager.Spec(agentTemplate, 10),
+                        "page-drafter", new AgentSessionManager.Spec(draftAgentTemplate, 3),
+                        "page-verifier", new AgentSessionManager.Spec(verifyAgentTemplate, 3)),
+                "kb-assistant", stateStore, sessionToolkitFactory);
+    }
+
+    @Bean
+    public AgentPort agentPort(AgentSessionManager sessions, AgentStateStore stateStore,
+                               com.fk.next.server.tool.CitationBridge bridge) {
+        return new AgentscopeAgentAdapter(sessions, stateStore, bridge);
+    }
     @Bean
     public ReActAgent agentTemplate(Model model,
-                                    Toolkit toolkit,
                                     @Value("${agentscope.agent.sys-prompt:}") String sysPrompt) {
+        // M1-D:模板不带 Toolkit(会话实例经 sessionToolkitFactory 拿每会话工具);空 Toolkit 占位
         return ReActAgent.builder()
                 .name("kb-assistant")
                 .sysPrompt(sysPrompt)
                 .model(model)
-                .toolkit(toolkit)
+                .toolkit(new Toolkit())
                 .maxIters(10)
                 .build();
     }
@@ -77,23 +101,5 @@ public class AgentConfig {
                 .toolkit(new Toolkit())
                 .maxIters(3)
                 .build();
-    }
-
-    @Bean
-    public AgentSessionManager agentSessionManager(ReActAgent agentTemplate,
-                                                   ReActAgent draftAgentTemplate,
-                                                   ReActAgent verifyAgentTemplate,
-                                                   AgentStateStore stateStore) {
-        return new AgentSessionManager(
-                java.util.Map.of(
-                        "kb-assistant", new AgentSessionManager.Spec(agentTemplate, 10),
-                        "page-drafter", new AgentSessionManager.Spec(draftAgentTemplate, 3),
-                        "page-verifier", new AgentSessionManager.Spec(verifyAgentTemplate, 3)),
-                "kb-assistant", stateStore);
-    }
-
-    @Bean
-    public AgentPort agentPort(AgentSessionManager sessions, AgentStateStore stateStore) {
-        return new AgentscopeAgentAdapter(sessions, stateStore);
     }
 }

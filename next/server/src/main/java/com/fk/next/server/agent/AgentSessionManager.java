@@ -30,6 +30,8 @@ public class AgentSessionManager {
     private final Map<String, Spec> templates;
     private final String defaultTemplate;
     private final AgentStateStore stateStore;
+    /** 每会话 Toolkit 工厂(M1-D):工具实例绑定 sessionId(F4 隔离延伸 + 引用桥上报) */
+    private final java.util.function.Function<String, io.agentscope.core.tool.Toolkit> toolkitFactory;
     private final java.util.Map<String, ReActAgent> cache =
             new java.util.concurrent.ConcurrentHashMap<>(
                     new java.util.LinkedHashMap<>(16, 0.75f, true) {
@@ -39,13 +41,15 @@ public class AgentSessionManager {
                         }
                     });
 
-    public AgentSessionManager(Map<String, Spec> templates, String defaultTemplate, AgentStateStore stateStore) {
+    public AgentSessionManager(Map<String, Spec> templates, String defaultTemplate, AgentStateStore stateStore,
+                               java.util.function.Function<String, io.agentscope.core.tool.Toolkit> toolkitFactory) {
         if (templates == null || !templates.containsKey(defaultTemplate)) {
             throw new IllegalArgumentException("templates must contain defaultTemplate: " + defaultTemplate);
         }
         this.templates = Map.copyOf(templates);
         this.defaultTemplate = defaultTemplate;
         this.stateStore = stateStore;
+        this.toolkitFactory = toolkitFactory;
     }
 
     /** 取（或建）指定会话的 agent 实例——每次产品会话一个实例，sessionId 显式映射 */
@@ -61,7 +65,7 @@ public class AgentSessionManager {
                     .name(t.getName())
                     .sysPrompt(t.getSysPrompt()) // 修复：原传 null 会丢系统提示词（builder 不会自动继承模板）
                     .model(t.getModel())
-                    .toolkit(t.getToolkit())
+                    .toolkit(toolkitFactory.apply(sid)) // 每会话独立工具实例（sessionId 绑定）
                     .stateStore(stateStore)
                     .defaultSessionId(sid)
                     .maxIters(spec.maxIters())

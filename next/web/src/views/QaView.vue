@@ -9,10 +9,19 @@
         </div>
         <div v-for="(m, i) in messages" :key="i" :class="['msg', m.role]">
           <div v-if="m.role === 'user'" class="bubble">{{ m.text }}</div>
-          <div v-else class="bubble">
-            <span class="typing" v-if="m.streaming && !m.text">思考中…</span>
-            <span>{{ m.text }}</span>
-            <span class="cursor" v-if="m.streaming">▍</span>
+          <div v-else class="ai-wrap">
+            <div class="bubble">
+              <span class="typing" v-if="m.streaming && !m.text">{{ m.searching ? '检索知识库…' : '思考中…' }}</span>
+              <span>{{ m.text }}</span>
+              <span class="cursor" v-if="m.streaming">▍</span>
+            </div>
+            <!-- M1-D 引用溯源:kb_search 命中块 → 可点击芯片定位原文页 -->
+            <div class="refs" v-if="m.refs && m.refs.length">
+              <span class="refs-label">引用来源:</span>
+              <button class="ref-chip" v-for="(r, j) in m.refs" :key="r.chunkId || j" @click="openRef(r)">
+                📄 {{ r.source }}<i v-if="r.kind"> · {{ r.kind }}</i>
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -28,11 +37,13 @@
 
 <script>
 import { ref, nextTick, onMounted } from 'vue';
+import { useRouter } from 'vue-router';
 import { askStream, hasSessionState } from '../api/qa.js';
 
 export default {
   name: 'QaView',
   setup() {
+    const router = useRouter();
     const sessionId = 'web-' + Math.random().toString(36).slice(2, 8);
     const messages = ref([]);
     const draft = ref('');
@@ -50,25 +61,52 @@ export default {
         draft.value = '';
         busy.value = true;
         messages.value.push({ role: 'user', text: q });
-        const ai = { role: 'ai', text: '', streaming: true };
+        const ai = { role: 'ai', text: '', streaming: true, refs: [], searching: false };
         messages.value.push(ai);
         scrollBottom();
 
         askStream({
             sessionId,
             question: q,
-            onDelta: (d) => { ai.text += d; scrollBottom(); },
+            onDelta: (d) => { ai.text += d; ai.searching = false; scrollBottom(); },
+            onEvent: (ev) => {
+                // M1-D 引用链路:refs 事件携带 kb_search 命中(块级,可点击定位)
+                if (ev.type === 'tool_call_started') { ai.searching = true; return; }
+                if (ev.type === 'refs' && Array.isArray(ev.data)) {
+                    ai.searching = false;
+                    const seen = new Set(ai.refs.map(r => r.chunkId));
+                    for (const h of ev.data) if (!seen.has(h.chunkId)) ai.refs.push(h);
+                    scrollBottom();
+                    return;
+                }
+                if (ev.type === 'tool_call_done' && ev.data && ev.data.tool === 'kb_search' && ev.data.result) {
+                    ai.searching = false;
+                    try {
+                        const parsed = JSON.parse(ev.data.result);
+                        const seen = new Set(ai.refs.map(r => r.chunkId));
+                        for (const h of (parsed.hits || [])) {
+                            if (!seen.has(h.chunkId)) ai.refs.push(h);
+                        }
+                    } catch { /* 半包容忍 */ }
+                    scrollBottom();
+                }
+            },
             onResult: (r) => { if (r) ai.text = r; },
             onError: (e) => { ai.text += `\n[出错了] ${e}`; },
-            onDone: () => { ai.streaming = false; busy.value = false; scrollBottom(); },
+            onDone: () => { ai.streaming = false; ai.searching = false; busy.value = false; scrollBottom(); },
         });
+    }
+
+    /** 引用芯片 → 原文页(编辑器打开,块级锚点高亮留 M1 块 id 回写后) */
+    function openRef(r) {
+        if (r.pageId) router.push({ path: '/editor', query: { page: r.pageId } });
     }
 
     function scrollBottom() {
         nextTick(() => { if (logEl.value) logEl.value.scrollTop = logEl.value.scrollHeight; });
     }
 
-    return { sessionId, messages, draft, busy, hasState, logEl, send };
+    return { sessionId, messages, draft, busy, hasState, logEl, send, openRef };
   },
 };
 </script>
@@ -91,6 +129,16 @@ export default {
 
 .msg { margin: 10px 0; display: flex; }
 .msg.user { justify-content: flex-end; }
+.ai-wrap { max-width: 78%; display: flex; flex-direction: column; gap: 6px; }
+.refs { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.refs-label { font-size: 12px; color: var(--fk-text-secondary); }
+.ref-chip {
+    padding: 3px 10px; font-size: 12px; cursor: pointer;
+    border: 1px solid var(--fk-border); border-radius: 12px;
+    background: var(--fk-card-bg); color: var(--fk-primary);
+}
+.ref-chip:hover { border-color: var(--fk-primary); }
+.ref-chip i { font-style: normal; color: var(--fk-text-secondary); }
 .bubble {
     max-width: 78%; padding: 10px 14px;
     border-radius: 12px; white-space: pre-wrap; line-height: 1.6;

@@ -121,6 +121,20 @@ CREATE TABLE IF NOT EXISTS fk_conflict (
 
 CREATE INDEX IF NOT EXISTS idx_conflict_status ON fk_conflict (status);
 
+-- M1-D 块索引(检索单元=块;在线块与文件解析块同池原则的 3.0 起步形态)
+-- embed_vec:逗号分隔 float32;embedding 未配置时为 NULL(降级纯关键词)
+CREATE TABLE IF NOT EXISTS fk_block (
+    id         VARCHAR(64)  NOT NULL PRIMARY KEY,
+    page_id    VARCHAR(64)  NOT NULL,
+    ord        INT          NOT NULL,
+    kind       VARCHAR(16)  NOT NULL,          -- heading/para/table/list/code
+    content_md MEDIUMTEXT   NOT NULL,
+    embed_vec  TEXT         NULL,
+    updated_at TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_block_page ON fk_block (page_id);
+
 -- M1-B 导入文档资产(自动采集路径第一来源:导入 → 解析 → AI 起草 → 人审核)
 -- parsed_text 留存解析产物(溯源 + 可重跑,2.x 解析产物存 OSS 的单机等价物)
 CREATE TABLE IF NOT EXISTS fk_file (

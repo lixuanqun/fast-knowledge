@@ -47,17 +47,23 @@ public class QaController {
 
         Sinks.Many<String> sink = Sinks.many().unicast().onBackpressureBuffer();
         StringBuilder answer = new StringBuilder();
+        StringBuilder refs = new StringBuilder();
         AgentPort.RunHandle handle = agentPort.ask(sessionId, question, event -> {
             String payload = render(event);
             if (payload != null) {
                 sink.tryEmitNext(payload);
+            }
+            if (event.type() == AgentPort.AgentStreamEvent.Type.REFS && event.text() != null) {
+                refs.setLength(0);
+                refs.append(event.text()); // M1-D 引用落库(C2 refs_json 字段启用)
             }
             if (event.type() == AgentPort.AgentStreamEvent.Type.TEXT_DONE && event.text() != null) {
                 answer.setLength(0);
                 answer.append(event.text());
             }
             if (event.type() == AgentPort.AgentStreamEvent.Type.RUN_FINISHED) {
-                history.record(sessionId, question, answer.toString(), null);
+                history.record(sessionId, question, answer.toString(),
+                        refs.length() == 0 ? null : refs.toString());
                 inFlight.remove(sessionId);
             }
             if (event.type() == AgentPort.AgentStreamEvent.Type.RUN_FINISHED

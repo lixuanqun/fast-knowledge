@@ -3,11 +3,14 @@ package com.fk.next.server.adapter;
 import com.fk.next.server.agent.AgentSessionManager;
 import com.fk.next.server.port.AgentPort;
 import com.fk.next.server.port.AgentPort.AgentStreamEvent.Type;
+import com.fk.next.server.tool.CitationBridge;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.agentscope.core.ReActAgent;
 import io.agentscope.core.event.AgentResultEvent;
 import io.agentscope.core.event.ConfirmResult;
 import io.agentscope.core.event.RequireUserConfirmEvent;
 import io.agentscope.core.event.TextBlockDeltaEvent;
+import io.agentscope.core.event.ToolCallStartEvent;
 import io.agentscope.core.message.Msg;
 import io.agentscope.core.message.MsgRole;
 import io.agentscope.core.state.AgentStateStore;
@@ -30,12 +33,17 @@ public class AgentscopeAgentAdapter implements AgentPort {
 
     private final AgentSessionManager sessions;
     private final AgentStateStore stateStore;
+    private final CitationBridge citations;
+    /** refs 事件序列化(Boot 4 下不依赖容器 ObjectMapper Bean,适配器自持) */
+    private final ObjectMapper json = new ObjectMapper();
     /** 会话级挂起确认：confirmId → 框架确认事件（挂起态在内存，恢复走 metadata 注入） */
     private final Map<String, PendingConfirm> pendingConfirms = new ConcurrentHashMap<>();
 
-    public AgentscopeAgentAdapter(AgentSessionManager sessions, AgentStateStore stateStore) {
+    public AgentscopeAgentAdapter(AgentSessionManager sessions, AgentStateStore stateStore,
+                                  CitationBridge citations) {
         this.sessions = sessions;
         this.stateStore = stateStore;
+        this.citations = citations;
     }
 
     @Override
@@ -66,19 +74,36 @@ public class AgentscopeAgentAdapter implements AgentPort {
                             } else if (ev instanceof TextBlockDeltaEvent d) {
                                 sink.onEvent(new AgentStreamEvent(AgentPort.AgentStreamEvent.Type.TEXT_DELTA, runId,
                                         d.getReplyId(), d.getDelta(), null, null, null));
+                            } else if (ev instanceof ToolCallStartEvent tcs) {
+                                // M1-D 引用链路:工具调用开始(前端显示"检索知识库…")
+                                sink.onEvent(new AgentStreamEvent(AgentPort.AgentStreamEvent.Type.TOOL_CALL_STARTED, runId,
+                                        null, null, null,
+                                        new ToolCallInfo(tcs.getToolCallId(), tcs.getToolCallName(), null, null), null));
                             } else if (ev instanceof AgentResultEvent r) {
                                 sink.onEvent(new AgentStreamEvent(AgentPort.AgentStreamEvent.Type.TEXT_DONE, runId, null,
                                         null, r.getResult().getTextContent(), null, null));
                             }
-                            // TOOL_* 事件类型留给工具执行器事件接入（M1 完整化）
+                            // TOOL_* 事件:M1-D 起接线(引用链路载体)
                         },
                         err -> {
                             log.error("[sid={}] run {} error", sessionId, runId, err);
                             sink.onEvent(new AgentStreamEvent(AgentPort.AgentStreamEvent.Type.RUN_ERROR, runId, null,
                                     null, String.valueOf(err.getMessage()), null, null));
                         },
-                        () -> sink.onEvent(new AgentStreamEvent(AgentPort.AgentStreamEvent.Type.RUN_FINISHED, runId, null,
-                                null, null, null, null)));
+                        () -> {
+                            // M1-D 引用链路:run 结束前出栈本会话工具命中 → refs 事件(前端芯片 + refs_json 落库)
+                            List<Map<String, Object>> refs = citations.take(sessionId);
+                            if (!refs.isEmpty()) {
+                                try {
+                                    sink.onEvent(new AgentStreamEvent(AgentPort.AgentStreamEvent.Type.REFS, runId,
+                                            null, null, json.writeValueAsString(refs), null, null));
+                                } catch (Exception e) {
+                                    log.warn("[sid={}] refs serialize failed", sessionId, e);
+                                }
+                            }
+                            sink.onEvent(new AgentStreamEvent(AgentPort.AgentStreamEvent.Type.RUN_FINISHED, runId, null,
+                                    null, null, null, null));
+                        });
 
         return () -> {
             cancelled.set(true);
