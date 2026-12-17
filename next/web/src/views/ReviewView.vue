@@ -3,6 +3,9 @@
     <div class="rv-head">
       <h2>审核转正 · AI 起草候选</h2>
       <div class="head-actions">
+        <button @click="doExport" :disabled="exporting" title="全量导出:页面/解析产物/审核与问答留痕(ZIP)">
+          {{ exporting ? '导出中…' : '⬇ 导出数据' }}
+        </button>
         <button @click="pickFile" :disabled="importing">📄 导入文档</button>
         <input type="file" ref="fileInput" class="hidden-file"
                accept=".txt,.md,.html,.htm,.pdf" @change="onFilePicked" />
@@ -119,6 +122,7 @@ import { useRouter } from 'vue-router';
 import { listPages, getPage, publishPage, rejectPage, getReviewStats, listGaps, runInspect, ignoreGap as apiIgnoreGap } from '../api/pages.js';
 import { draftStream } from '../api/drafts.js';
 import { importFile } from '../api/files.js';
+import { exportAllZip } from '../api/export.js';
 
 export default {
   name: 'ReviewView',
@@ -129,6 +133,7 @@ export default {
     const gaps = ref([]);
     const inspecting = ref(false);
     const importing = ref(false);
+    const exporting = ref(false);
     const fileInput = ref(null);
     const expanded = reactive({});
     const previews = reactive({});
@@ -245,7 +250,18 @@ export default {
     /** 导入文档(M1-B):上传 → 服务端解析 → AI 自动起草候选(同步,展示进行态) */
     function pickFile() {
       fileInput.value?.click();
+    }    /** 全量导出(M1-C 开放导出):ZIP 下载,政企投标"无锁定"卖点的功能面 */
+    async function doExport() {
+      exporting.value = true;
+      try {
+        await exportAllZip('default');
+      } catch (e) {
+        alert('导出失败:' + e.message);
+      } finally {
+        exporting.value = false;
+      }
     }
+
     async function onFilePicked(ev) {
       const file = ev.target.files && ev.target.files[0];
       ev.target.value = ''; // 允许重选同一文件
@@ -267,11 +283,11 @@ export default {
     }
 
     return {
-      drafts, stats, gaps, inspecting, importing, fileInput, expanded, previews,
+      drafts, stats, gaps, inspecting, importing, exporting, fileInput, expanded, previews,
       showDialog, drafting, draftTopic, draftMaterial, draftPreview, draftError,
       refresh, openDraftDialog, closeDialog, startDraft, cancelDraft,
       togglePreview, gotoEdit, doPublish, doReject, runInspection, ignoreGap,
-      pickFile, onFilePicked,
+      pickFile, onFilePicked, doExport,
     };
   },
 };

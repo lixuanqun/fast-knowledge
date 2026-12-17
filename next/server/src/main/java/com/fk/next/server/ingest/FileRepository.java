@@ -39,4 +39,11 @@ public class FileRepository {
     public void setDraftPage(String id, String pageId) {
         jdbc.update("UPDATE fk_file SET draft_page_id = ? WHERE id = ?", pageId, id);
     }
+
+    /** 全量导出用（M1-C）：含解析产物 */
+    public java.util.List<java.util.Map<String, Object>> listAll() {
+        return jdbc.queryForList(
+                "SELECT id, name, mime, size_bytes, parsed_text, parse_status, draft_page_id, created_at "
+                        + "FROM fk_file ORDER BY id");
+    }
 }

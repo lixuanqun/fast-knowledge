@@ -38,4 +38,10 @@ public class ReviewLogRepository {
                 });
         return counts;
     }
+
+    /** 全量导出用（M1-C） */
+    public java.util.List<java.util.Map<String, Object>> listAll() {
+        return jdbc.queryForList(
+                "SELECT id, page_id, action, actor, created_at FROM fk_review_log ORDER BY id");
+    }
 }

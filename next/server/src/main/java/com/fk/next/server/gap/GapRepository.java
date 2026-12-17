@@ -74,4 +74,10 @@ public class GapRepository {
         jdbc.update("UPDATE fk_gap_query SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
                 STATUS_IGNORED, gapId);
     }
+
+    /** 全量导出用（M1-C）：全部状态 */
+    public List<Gap> listAll(int limit) {
+        return jdbc.query("SELECT * FROM fk_gap_query ORDER BY id LIMIT ?",
+                MAPPER, Math.min(Math.max(limit, 1), 100_000));
+    }
 }

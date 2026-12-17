@@ -30,4 +30,11 @@ public class QaSessionRepository {
                         + "WHERE session_id = ? ORDER BY id DESC LIMIT " + Math.min(Math.max(limit, 1), 100),
                 sessionId);
     }
+
+    /** 全量导出用（M1-C 开放导出）：按 id 升序，上限防内存爆炸 */
+    public List<Map<String, Object>> listAll(int limit) {
+        return jdbc.queryForList(
+                "SELECT id, session_id, question, answer, refs_json, created_at FROM fk_qa_session "
+                        + "ORDER BY id LIMIT " + Math.min(Math.max(limit, 1), 100_000));
+    }
 }
