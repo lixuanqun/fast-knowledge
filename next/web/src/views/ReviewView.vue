@@ -83,6 +83,10 @@
           <textarea v-model="draftMaterial" rows="8" :disabled="drafting"
                     placeholder="提供素材时 AI 严格基于素材起草;留空则按通用知识起草并标注需人工核实"></textarea>
         </label>
+        <label class="fld chk">
+          <input type="checkbox" v-model="deepMode" :disabled="drafting" />
+          深度研究模式:多轮迭代检索内外部知识 → 产出带 chunk 级引用的结构化报告(耗时更长)
+        </label>
         <div class="draft-progress" v-if="drafting">
           <div class="dp-head">生成中…<button class="btn-mini" @click="cancelDraft">中止</button></div>
           <pre class="dp-body">{{ draftPreview }}</pre>
@@ -177,6 +181,7 @@ import { useRouter } from 'vue-router';
 import { listPages, getPage, publishPage, rejectPage, getReviewStats, listGaps, runInspect, ignoreGap as apiIgnoreGap,
          listVerifyQueue, verifyPage, runVerifyInspect, listConflicts, resolveConflict } from '../api/pages.js';
 import { draftStream } from '../api/drafts.js';
+import { researchStream } from '../api/research.js';
 import { importFile } from '../api/files.js';
 import { exportAllZip } from '../api/export.js';
 import { currentSpace } from '../api/spaces.js';
@@ -204,6 +209,7 @@ export default {
     const draftMaterial = ref('');
     const draftPreview = ref('');
     const draftError = ref('');
+    const deepMode = ref(false);
     let handle = null;
 
     async function refresh() {
@@ -238,6 +244,25 @@ export default {
       drafting.value = true;
       draftError.value = '';
       draftPreview.value = '';
+      if (deepMode.value) {
+        // 深度研究(M1-I):step 事件可视化 + 报告草稿落库
+        handle = researchStream({
+          topic: draftTopic.value,
+          spaceId: currentSpace(),
+          onStep: (text) => { draftPreview.value += '· ' + text + '\n'; },
+          onSaved: async (d) => {
+            drafting.value = false;
+            showDialog.value = false;
+            draftTopic.value = '';
+            draftMaterial.value = '';
+            alert(`深度研究完成:${d.citations ?? 0} 块引用、${d.steps ?? 0} 步,报告草稿「${d.title}」待审核。`);
+            await refresh();
+          },
+          onError: (err) => { draftError.value = '研究失败:' + err; },
+          onDone: () => { drafting.value = false; },
+        });
+        return;
+      }
       handle = draftStream({
         topic: draftTopic.value,
         material: draftMaterial.value,
@@ -381,7 +406,7 @@ export default {
 
       return {
       drafts, stats, gaps, verifyQueue, conflictsList, inspecting, verifying, importing, exporting, fileInput, expanded, previews,
-      showDialog, drafting, draftTopic, draftMaterial, draftPreview, draftError,
+      showDialog, drafting, draftTopic, draftMaterial, draftPreview, draftError, deepMode,
       refresh, openDraftDialog, closeDialog, startDraft, cancelDraft,
       togglePreview, gotoEdit, doPublish, doReject, runInspection, ignoreGap,
       pickFile, onFilePicked, doExport, runVerifyInspection, doVerify, resolve,
@@ -501,6 +526,9 @@ button:disabled { opacity: 0.55; cursor: default; }
   padding: 8px 10px; font-size: 13px; font-family: inherit;
 }
 .fld input:focus, .fld textarea:focus { border-color: var(--fk-primary); outline: none; }
+.fld.chk { flex-direction: row; align-items: center; gap: 8px; }
+.fld.chk span { margin: 0; }
+.fld.chk input { width: auto; }
 .draft-progress { margin: 4px 0 10px; }
 .dp-head {
   display: flex; justify-content: space-between; align-items: center;
