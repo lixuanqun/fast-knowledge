@@ -72,4 +72,17 @@ public class AuthController {
                 "username", request.getAttribute("username"),
                 "role", request.getAttribute("role"));
     }
+
+    /** 自助改密(M0 首登改密承诺;JWT 鉴权内) */
+    @PostMapping("/password")
+    public ResponseEntity<?> changePassword(@RequestBody Map<String, String> body,
+                                            jakarta.servlet.http.HttpServletRequest request) {
+        String username = String.valueOf(request.getAttribute("username"));
+        try {
+            authService.changePassword(username, body.get("oldPassword"), body.get("newPassword"));
+            return ResponseEntity.ok(Map.of("ok", true));
+        } catch (AuthService.AuthException e) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", e.getMessage()));
+        }
+    }
 }

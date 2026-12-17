@@ -123,11 +123,31 @@ export default {
         crepe.editor.use(streamingApi.streaming);
         await crepe.create();
         status.value = '就绪';
+        focusSnippet(); // M0 表引用锚点:?focus=snippet 前缀 → 滚动+高亮
         startLockLoop(crepeMod);
       } catch (e) {
         status.value = '初始化失败：' + e.message;
       }
     });
+
+    /** 引用定位:在编辑器 DOM 中找包含 snippet 前缀的文本节点 → scrollIntoView + 临时高亮 */
+    function focusSnippet() {
+      const focus = new URLSearchParams(window.location.search).get('focus');
+      if (!focus) return;
+      setTimeout(() => {
+        const walker = document.createTreeWalker(editorEl.value, NodeFilter.SHOW_TEXT);
+        let node;
+        while ((node = walker.nextNode())) {
+          if ((node.textContent || '').includes(focus.slice(0, 24))) {
+            const el = node.parentElement;
+            el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+            el.classList.add('ref-focus');
+            setTimeout(() => el.classList.remove('ref-focus'), 4000);
+            break;
+          }
+        }
+      }, 600);
+    }
 
     /**
      * M2-D 段落锁循环:2s 轮询当前顶层块序 → 变化时换锁;20s 心跳;10s 拉他人锁横幅。
@@ -272,6 +292,7 @@ export default {
 .badge.PUBLISHED { background: var(--fk-success-bg, var(--fk-primary-light)); color: var(--fk-success); }
 .badge.REJECTED { background: var(--fk-danger-bg, var(--fk-primary-light)); color: var(--fk-danger); }
 .badge.SUPERSEDED { background: var(--fk-surface-muted); color: var(--fk-text-secondary); border: 1px dashed var(--fk-border); }
+:deep(.ref-focus) { background: var(--fk-warning-bg); outline: 2px solid var(--fk-warning); border-radius: 4px; }
 .doc-meta {
     color: var(--fk-text-secondary); font-size: 13px;
     margin: 10px 0 12px; display: flex; gap: 12px; align-items: center;

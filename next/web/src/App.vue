@@ -59,7 +59,7 @@
               <div class="bell-empty" v-if="!notifs.length">暂无未读通知</div>
             </div>
           </div>
-          <span class="user-chip" v-if="user">
+          <span class="user-chip" v-if="user" @click="changePwd" title="点击修改密码">
             <span class="user-avatar">{{ (user.displayName || user.username || '?').slice(0, 1) }}</span>
             {{ user.displayName || user.username }}
           </span>
@@ -139,6 +139,21 @@ const toggleTheme = () => {
 
 const user = ref(getUser());
 const doLogout = () => { logout(); router.replace('/login'); };
+
+/** 自助改密(M0 首登改密承诺):头像点击触发 */
+async function changePwd() {
+    const oldPwd = window.prompt('当前密码:');
+    if (oldPwd === null) return;
+    const newPwd = window.prompt('新密码(≥6 位):');
+    if (newPwd === null || newPwd.length < 6) return;
+    const resp = await fetch('/api/auth/password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.getItem('fk-token') },
+        body: JSON.stringify({ oldPassword: oldPwd, newPassword: newPwd }),
+    });
+    const body = await resp.json().catch(() => ({}));
+    alert(resp.ok ? '密码已修改' : '修改失败: ' + (body.error || resp.status));
+}
 
 const pageTitle = computed(() => route.meta?.title || '知识问答');
 </script>

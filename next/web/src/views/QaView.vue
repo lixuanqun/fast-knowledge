@@ -106,9 +106,11 @@ export default {
         });
     }
 
-    /** 引用芯片 → 原文页(编辑器打开,块级锚点高亮留 M1 块 id 回写后) */
+    /** 引用芯片 → 原文页 + 块级锚点定位(M0 表"引用可点击定位原文":focus 传 snippet 前缀) */
     function openRef(r) {
-        if (r.pageId) router.push({ path: '/editor', query: { page: r.pageId } });
+        if (r.pageId) {
+            router.push({ path: '/editor', query: { page: r.pageId, focus: (r.text || '').slice(0, 40) } });
+        }
     }
 
     function scrollBottom() {

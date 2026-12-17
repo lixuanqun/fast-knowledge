@@ -192,6 +192,19 @@ public class AuthService {
         return URLEncoder.encode(s == null ? "" : s, StandardCharsets.UTF_8);
     }
 
+    /** 自助改密(M0 表"首登改密"承诺):校验旧密码后更新 */
+    public void changePassword(String username, String oldPassword, String newPassword) {
+        List<Map<String, Object>> rows = jdbc.queryForList(
+                "SELECT id, password_hash FROM fk_user WHERE username = ?", username);
+        if (rows.isEmpty()) throw new AuthException("用户不存在");
+        if (!hasher.verify(oldPassword == null ? "" : oldPassword, String.valueOf(rows.get(0).get("password_hash")))) {
+            throw new AuthException("旧密码错误");
+        }
+        if (newPassword == null || newPassword.length() < 6) throw new AuthException("新密码至少 6 位");
+        jdbc.update("UPDATE fk_user SET password_hash = ? WHERE username = ?",
+                hasher.hash(newPassword), username);
+    }
+
     public static class AuthException extends RuntimeException {
         public AuthException(String message) { super(message); }
     }
