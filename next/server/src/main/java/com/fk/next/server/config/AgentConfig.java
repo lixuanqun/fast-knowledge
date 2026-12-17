@@ -53,13 +53,14 @@ public class AgentConfig {
                                                    ReActAgent draftAgentTemplate,
                                                    ReActAgent verifyAgentTemplate,
                                                    AgentStateStore stateStore,
-                                                   java.util.function.Function<String, Toolkit> sessionToolkitFactory) {
+                                                   java.util.function.Function<String, Toolkit> sessionToolkitFactory,
+                                                   com.fk.next.server.admin.ModelProvider modelProvider) {
         return new AgentSessionManager(
                 java.util.Map.of(
                         "kb-assistant", new AgentSessionManager.Spec(agentTemplate, 10),
                         "page-drafter", new AgentSessionManager.Spec(draftAgentTemplate, 3),
                         "page-verifier", new AgentSessionManager.Spec(verifyAgentTemplate, 3)),
-                "kb-assistant", stateStore, sessionToolkitFactory);
+                "kb-assistant", stateStore, sessionToolkitFactory, modelProvider::current);
     }
 
     @Bean

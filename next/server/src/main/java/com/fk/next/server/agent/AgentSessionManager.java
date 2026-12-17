@@ -32,6 +32,8 @@ public class AgentSessionManager {
     private final AgentStateStore stateStore;
     /** 每会话 Toolkit 工厂(M1-D):工具实例绑定 sessionId(F4 隔离延伸 + 引用桥上报) */
     private final java.util.function.Function<String, io.agentscope.core.tool.Toolkit> toolkitFactory;
+    /** 模型供给(M1-F 配置即生效):新会话取当前配置模型,存量会话保持旧实例 */
+    private final java.util.function.Supplier<io.agentscope.core.model.Model> modelSupplier;
     private final java.util.Map<String, ReActAgent> cache =
             new java.util.concurrent.ConcurrentHashMap<>(
                     new java.util.LinkedHashMap<>(16, 0.75f, true) {
@@ -42,7 +44,8 @@ public class AgentSessionManager {
                     });
 
     public AgentSessionManager(Map<String, Spec> templates, String defaultTemplate, AgentStateStore stateStore,
-                               java.util.function.Function<String, io.agentscope.core.tool.Toolkit> toolkitFactory) {
+                               java.util.function.Function<String, io.agentscope.core.tool.Toolkit> toolkitFactory,
+                               java.util.function.Supplier<io.agentscope.core.model.Model> modelSupplier) {
         if (templates == null || !templates.containsKey(defaultTemplate)) {
             throw new IllegalArgumentException("templates must contain defaultTemplate: " + defaultTemplate);
         }
@@ -50,6 +53,7 @@ public class AgentSessionManager {
         this.defaultTemplate = defaultTemplate;
         this.stateStore = stateStore;
         this.toolkitFactory = toolkitFactory;
+        this.modelSupplier = modelSupplier;
     }
 
     /** 取（或建）指定会话的 agent 实例——每次产品会话一个实例，sessionId 显式映射 */
@@ -64,7 +68,7 @@ public class AgentSessionManager {
             return ReActAgent.builder()
                     .name(t.getName())
                     .sysPrompt(t.getSysPrompt()) // 修复：原传 null 会丢系统提示词（builder 不会自动继承模板）
-                    .model(t.getModel())
+                    .model(modelSupplier.get()) // M1-F:配置即生效,新会话取当前模型
                     .toolkit(toolkitFactory.apply(sid)) // 每会话独立工具实例（sessionId 绑定）
                     .stateStore(stateStore)
                     .defaultSessionId(sid)

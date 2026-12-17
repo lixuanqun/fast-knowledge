@@ -21,6 +21,9 @@
         <router-link to="/spaces" class="menu-item" :class="{ active: route.path === '/spaces' }">
           <span class="mi-icon">🗂</span><span>空间与成员</span>
         </router-link>
+        <router-link to="/settings" class="menu-item" :class="{ active: route.path === '/settings' }">
+          <span class="mi-icon">⚙️</span><span>系统设置</span>
+        </router-link>
       </nav>
       <div class="aside-note">
         <p>M0 骨架</p>

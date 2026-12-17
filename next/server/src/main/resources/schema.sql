@@ -121,6 +121,13 @@ CREATE TABLE IF NOT EXISTS fk_conflict (
 
 CREATE INDEX IF NOT EXISTS idx_conflict_status ON fk_conflict (status);
 
+-- M1-F 运行时配置(LLM/Embedding/外连管控,管理界面配置即生效;DB 覆盖 env 默认)
+CREATE TABLE IF NOT EXISTS fk_config (
+    cfg_key    VARCHAR(64)  NOT NULL PRIMARY KEY,
+    cfg_value  VARCHAR(1024) NULL,
+    updated_at TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
 -- M1-D 块索引(检索单元=块;在线块与文件解析块同池原则的 3.0 起步形态)
 -- embed_vec:逗号分隔 float32;embedding 未配置时为 NULL(降级纯关键词)
 CREATE TABLE IF NOT EXISTS fk_block (

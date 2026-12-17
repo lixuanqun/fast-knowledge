@@ -1,0 +1,202 @@
+<template>
+  <div class="settings-page">
+    <h2>系统设置</h2>
+
+    <!-- 模型配置(M0 表:管理界面配置、连通性测试、外连管控) -->
+    <section class="card">
+      <h3>模型配置 <span class="hint">(保存即生效:新会话使用新配置;密钥留空=沿用当前值)</span></h3>
+      <div class="grid" v-if="cfg">
+        <label>LLM Base URL<input v-model="form.llmBaseUrl" placeholder="https://…/compatible-mode/v1" /></label>
+        <label>LLM API Key<input v-model="form.llmApiKey" type="password"
+               :placeholder="cfg.llmApiKeySet ? '已配置(' + cfg.llmApiKeyMasked + '),留空不变' : '未配置'" /></label>
+        <label>LLM 模型<input v-model="form.llmModel" placeholder="qwen-plus" /></label>
+        <label>Embedding Base URL<input v-model="form.embedBaseUrl" placeholder="留空=关闭向量路(降级关键词)" /></label>
+        <label>Embedding API Key<input v-model="form.embedApiKey" type="password"
+               :placeholder="cfg.embedApiKeySet ? '已配置(' + cfg.embedApiKeyMasked + '),留空不变' : '未配置'" /></label>
+        <label>Embedding 模型<input v-model="form.embedModel" placeholder="text-embedding-v3" /></label>
+        <label class="chk">
+          <input type="checkbox" v-model="form.externalAllowed" />
+          允许外连大模型(关闭后仅内网/回环地址可保存与测试,2.x 不出域基因)
+        </label>
+      </div>
+      <div class="row">
+        <button class="btn-primary" @click="save" :disabled="saving">{{ saving ? '保存中…' : '保存配置' }}</button>
+        <button @click="testLlmClick" :disabled="testing">测试 LLM 连通</button>
+        <button @click="testEmbedClick" :disabled="testing">测试 Embedding 连通</button>
+        <span class="test-result" :class="testOk ? 'ok' : 'bad'" v-if="testMsg">{{ testMsg }}</span>
+      </div>
+    </section>
+
+    <!-- 用户管理(M0 表:登录+用户管理) -->
+    <section class="card">
+      <h3>用户管理</h3>
+      <table class="users">
+        <thead><tr><th>用户名</th><th>显示名</th><th>角色</th><th>状态</th><th>操作</th></tr></thead>
+        <tbody>
+          <tr v-for="u in users" :key="u.ID ?? u.id">
+            <td>{{ u.USERNAME ?? u.username }}</td>
+            <td>{{ u.DISPLAY_NAME ?? u.display_name ?? '' }}</td>
+            <td>
+              <select :value="u.ROLE ?? u.role" @change="changeRole(u, $event.target.value)">
+                <option value="USER">USER</option><option value="ADMIN">ADMIN</option>
+              </select>
+            </td>
+            <td>
+              <select :value="u.STATUS ?? u.status" @change="changeStatus(u, $event.target.value)">
+                <option value="ACTIVE">ACTIVE</option><option value="DISABLED">DISABLED</option>
+              </select>
+            </td>
+            <td><button class="btn-mini" @click="resetPwd(u)">重置密码</button></td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="row">
+        <input v-model="nu.username" placeholder="新用户名" class="small" />
+        <input v-model="nu.password" type="password" placeholder="密码(≥6位)" class="small" />
+        <select v-model="nu.role" class="small"><option value="USER">USER</option><option value="ADMIN">ADMIN</option></select>
+        <button class="btn-primary" @click="createUser" :disabled="!nu.username.trim()">+ 创建用户</button>
+      </div>
+    </section>
+  </div>
+</template>
+
+<script>
+import { ref, reactive, onMounted } from 'vue';
+import { getUser } from '../api/auth.js';
+import * as admin from '../api/admin.js';
+
+export default {
+  name: 'SettingsView',
+  setup() {
+    const me = getUser() || {};
+    const cfg = ref(null);
+    const users = ref([]);
+    const form = reactive({ llmBaseUrl: '', llmApiKey: '', llmModel: '', embedBaseUrl: '', embedApiKey: '', embedModel: '', externalAllowed: true });
+    const nu = reactive({ username: '', password: '', role: 'USER' });
+    const saving = ref(false);
+    const testing = ref(false);
+    const testMsg = ref('');
+    const testOk = ref(false);
+
+    onMounted(async () => {
+      if (me.role !== 'ADMIN') return; // 界面仅系统 ADMIN 可见(服务端同样强制)
+      const c = await admin.getConfig();
+      if (c) {
+        cfg.value = c;
+        form.llmBaseUrl = c.llmBaseUrl || '';
+        form.llmModel = c.llmModel || '';
+        form.embedBaseUrl = c.embedBaseUrl || '';
+        form.embedModel = c.embedModel || '';
+        form.externalAllowed = !!c.externalAllowed;
+      }
+      users.value = await admin.listUsers();
+    });
+
+    async function save() {
+      saving.value = true;
+      testMsg.value = '';
+      try {
+        const payload = {
+          llmBaseUrl: form.llmBaseUrl, llmModel: form.llmModel,
+          embedBaseUrl: form.embedBaseUrl, embedModel: form.embedModel,
+          externalAllowed: String(form.externalAllowed),
+        };
+        if (form.llmApiKey) payload.llmApiKey = form.llmApiKey;
+        if (form.embedApiKey) payload.embedApiKey = form.embedApiKey;
+        const r = await admin.saveConfig(payload);
+        testMsg.value = r.ok ? '已保存,新会话生效' : '保存失败: ' + r.status;
+        testOk.value = r.ok;
+        if (r.ok) cfg.value = await admin.getConfig();
+      } finally { saving.value = false; }
+    }
+
+    async function testLlmClick() {
+      testing.value = true; testMsg.value = '';
+      try {
+        const r = await admin.testLlm({ baseUrl: form.llmBaseUrl, model: form.llmModel,
+          ...(form.llmApiKey ? { apiKey: form.llmApiKey } : {}) });
+        testOk.value = !!r.ok;
+        testMsg.value = r.ok ? `LLM 连通 OK(${r.latencyMs}ms):${r.reply || ''}` : 'LLM 测试失败: ' + r.error;
+      } finally { testing.value = false; }
+    }
+
+    async function testEmbedClick() {
+      testing.value = true; testMsg.value = '';
+      try {
+        const r = await admin.testEmbed({ baseUrl: form.embedBaseUrl, model: form.embedModel,
+          ...(form.embedApiKey ? { apiKey: form.embedApiKey } : {}) });
+        testOk.value = !!r.ok;
+        testMsg.value = r.ok ? `Embedding 连通 OK(${r.latencyMs}ms, ${r.dimensions} 维)` : 'Embedding 测试失败: ' + r.error;
+      } finally { testing.value = false; }
+    }
+
+    async function createUser() {
+      const r = await admin.createUser({ username: nu.username.trim(), password: nu.password, role: nu.role });
+      if (!r.ok) { alert('创建失败(HTTP ' + r.status + ')'); return; }
+      nu.username = ''; nu.password = '';
+      users.value = await admin.listUsers();
+    }
+
+    const uid = (u) => u.ID ?? u.id;
+    async function changeRole(u, role) {
+      const r = await admin.setUserRole(uid(u), role);
+      if (!r.ok) alert('改角色失败(HTTP ' + r.status + ')');
+      users.value = await admin.listUsers();
+    }
+    async function changeStatus(u, status) {
+      const r = await admin.setUserStatus(uid(u), status);
+      if (!r.ok) alert('改状态失败(HTTP ' + r.status + ')');
+      users.value = await admin.listUsers();
+    }
+    async function resetPwd(u) {
+      const pwd = window.prompt(`为 ${u.USERNAME ?? u.username} 设置新密码(≥6 位):`);
+      if (!pwd || pwd.length < 6) return;
+      const r = await admin.resetPassword(uid(u), pwd);
+      alert(r.ok ? '已重置' : '重置失败(HTTP ' + r.status + ')');
+    }
+
+    return { cfg, users, form, nu, saving, testing, testMsg, testOk,
+             save, testLlmClick, testEmbedClick, createUser, changeRole, changeStatus, resetPwd };
+  },
+};
+</script>
+
+<style scoped>
+.settings-page { max-width: 900px; margin: 0 auto; }
+.settings-page h2 { font-size: 18px; color: var(--fk-text-primary); margin: 0 0 14px; }
+.card {
+  background: var(--fk-card-bg); border: 1px solid var(--fk-border);
+  border-radius: var(--fk-card-radius); padding: 16px 18px; margin-bottom: 16px;
+}
+.card h3 { margin: 0 0 12px; font-size: 15px; color: var(--fk-text-primary); }
+.hint { font-size: 12px; font-weight: 400; color: var(--fk-text-secondary); }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; }
+.grid label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--fk-text-secondary); }
+.grid label.chk { flex-direction: row; align-items: center; gap: 8px; grid-column: 1 / -1; }
+.grid input {
+  border: 1px solid var(--fk-border); border-radius: 8px; padding: 7px 10px;
+  background: var(--fk-surface-muted); color: var(--fk-text-regular); font-size: 13px;
+}
+.row { display: flex; gap: 8px; align-items: center; margin-top: 12px; flex-wrap: wrap; }
+.row input.small, .row select.small {
+  border: 1px solid var(--fk-border); border-radius: 8px; padding: 6px 8px;
+  background: var(--fk-card-bg); color: var(--fk-text-regular); font-size: 13px;
+}
+button {
+  padding: 7px 14px; cursor: pointer; font-size: 13px;
+  border: 1px solid var(--fk-border); border-radius: 8px;
+  background: var(--fk-card-bg); color: var(--fk-text-regular);
+}
+button:disabled { opacity: 0.55; cursor: default; }
+.btn-primary { background: var(--fk-primary); border-color: var(--fk-primary); color: #fff; }
+.btn-mini { padding: 2px 10px; font-size: 12px; }
+.test-result { font-size: 12px; }
+.test-result.ok { color: var(--fk-success); }
+.test-result.bad { color: var(--fk-danger); }
+.users { width: 100%; border-collapse: collapse; font-size: 13px; }
+.users th, .users td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--fk-border); color: var(--fk-text-regular); }
+.users select {
+  border: 1px solid var(--fk-border); border-radius: 6px; padding: 3px 6px;
+  background: var(--fk-card-bg); color: var(--fk-text-regular); font-size: 12px;
+}
+</style>

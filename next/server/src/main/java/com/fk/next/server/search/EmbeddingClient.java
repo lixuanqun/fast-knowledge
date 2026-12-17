@@ -4,7 +4,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.net.URI;
@@ -17,8 +16,8 @@ import java.util.List;
 
 /**
  * Embedding 客户端(M1-D,LLM 中立基因的延伸:OpenAI 兼容 /embeddings)。
+ * M1-F:配置改读 ConfigService(DB 覆盖 env,管理界面配置即生效);
  * 未配置 base-url 时 enabled=false,检索降级为纯关键词(纯内网可运行承诺不破)。
- * 配置:FK_EMBEDDING_BASE_URL / FK_EMBEDDING_API_KEY / FK_EMBEDDING_MODEL(默认 text-embedding-v3)。
  */
 @Component
 public class EmbeddingClient {
@@ -26,23 +25,18 @@ public class EmbeddingClient {
     private static final Logger log = LoggerFactory.getLogger(EmbeddingClient.class);
     private static final int BATCH = 10;
 
-    private final String baseUrl;
-    private final String apiKey;
-    private final String model;
+    private final com.fk.next.server.admin.ConfigService config;
     private final HttpClient http = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(10)).build();
     private final ObjectMapper json = new ObjectMapper();
 
-    public EmbeddingClient(@Value("${fk.embedding.base-url:}") String baseUrl,
-                           @Value("${fk.embedding.api-key:}") String apiKey,
-                           @Value("${fk.embedding.model:text-embedding-v3}") String model) {
-        this.baseUrl = baseUrl == null ? "" : baseUrl.strip();
-        this.apiKey = apiKey == null ? "" : apiKey.strip();
-        this.model = model;
+    public EmbeddingClient(com.fk.next.server.admin.ConfigService config) {
+        this.config = config;
     }
 
     public boolean enabled() {
-        return !baseUrl.isEmpty() && !apiKey.isEmpty();
+        return !config.get(com.fk.next.server.admin.ConfigService.K_EMB_URL).isEmpty()
+                && !config.get(com.fk.next.server.admin.ConfigService.K_EMB_KEY).isEmpty();
     }
 
     /** 批量向量化;失败抛异常由调用方决定降级 */
@@ -59,6 +53,9 @@ public class EmbeddingClient {
     }
 
     private List<float[]> embedBatch(List<String> batch) {
+        String baseUrl = config.get(com.fk.next.server.admin.ConfigService.K_EMB_URL);
+        String apiKey = config.get(com.fk.next.server.admin.ConfigService.K_EMB_KEY);
+        String model = config.get(com.fk.next.server.admin.ConfigService.K_EMB_MODEL);
         try {
             String body = json.writeValueAsString(java.util.Map.of("model", model, "input", batch));
             HttpRequest req = HttpRequest.newBuilder()
