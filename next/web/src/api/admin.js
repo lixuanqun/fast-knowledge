@@ -32,6 +32,12 @@ export async function testEmbed(params) {
     return await resp.json();
 }
 
+/** MCP client 连通性测试:列远端工具(M1-J) */
+export async function testMcp() {
+    const resp = await fetch('/api/mcp/client/tools', { headers: authHeaders() });
+    return await resp.json();
+}
+
 export async function listUsers() {
     const resp = await fetch('/api/users', { headers: authHeaders() });
     return resp.ok ? await resp.json() : [];

@@ -41,12 +41,16 @@ public class AgentConfig {
             com.fk.next.server.search.AgenticSearchService agenticSearchService,
             com.fk.next.server.gap.GapRepository gapRepository,
             com.fk.next.server.tool.CitationBridge bridge,
-            com.fk.next.server.space.SessionSpaceRegistry sessionSpaces) {
+            com.fk.next.server.space.SessionSpaceRegistry sessionSpaces,
+            com.fk.next.server.mcp.McpClientService mcpClientService) {
         return sessionId -> {
             Toolkit toolkit = new Toolkit();
             toolkit.registerTool(new KbSearchTool(searchService, gapRepository, bridge, sessionId, sessionSpaces));
             toolkit.registerTool(new com.fk.next.server.tool.KbDeepSearchTool(
                     agenticSearchService, bridge, sessionSpaces, sessionId));
+            if (mcpClientService.enabled()) { // M1-J:外部 MCP server 消费(F3 形态,配置启用才注册)
+                toolkit.registerTool(new com.fk.next.server.mcp.McpRemoteTools(mcpClientService));
+            }
             return toolkit;
         };
     }

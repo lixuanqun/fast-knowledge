@@ -18,11 +18,23 @@
           <input type="checkbox" v-model="form.externalAllowed" />
           允许外连大模型(关闭后仅内网/回环地址可保存与测试,2.x 不出域基因)
         </label>
+        <label class="chk">
+          <input type="checkbox" v-model="form.mcpClientEnabled" />
+          启用外部 MCP server 消费(mcp_list_tools/mcp_call_tool 工具注入会话)
+        </label>
+        <label>MCP Client URL<input v-model="form.mcpClientUrl" placeholder="http://host:port/mcp(Streamable HTTP)" /></label>
+        <label>重排 provider
+          <select v-model="form.rerankProvider">
+            <option value="none">none(不重排)</option>
+            <option value="llm">llm(当前模型 listwise 重排)</option>
+          </select>
+        </label>
       </div>
       <div class="row">
         <button class="btn-primary" @click="save" :disabled="saving">{{ saving ? '保存中…' : '保存配置' }}</button>
         <button @click="testLlmClick" :disabled="testing">测试 LLM 连通</button>
         <button @click="testEmbedClick" :disabled="testing">测试 Embedding 连通</button>
+        <button @click="testMcpClick" :disabled="testing">测试 MCP 连接</button>
         <span class="test-result" :class="testOk ? 'ok' : 'bad'" v-if="testMsg">{{ testMsg }}</span>
       </div>
     </section>
@@ -71,7 +83,7 @@ export default {
     const me = getUser() || {};
     const cfg = ref(null);
     const users = ref([]);
-    const form = reactive({ llmBaseUrl: '', llmApiKey: '', llmModel: '', embedBaseUrl: '', embedApiKey: '', embedModel: '', externalAllowed: true });
+    const form = reactive({ llmBaseUrl: '', llmApiKey: '', llmModel: '', embedBaseUrl: '', embedApiKey: '', embedModel: '', externalAllowed: true, mcpClientEnabled: false, mcpClientUrl: '', rerankProvider: 'none' });
     const nu = reactive({ username: '', password: '', role: 'USER' });
     const saving = ref(false);
     const testing = ref(false);
@@ -88,6 +100,9 @@ export default {
         form.embedBaseUrl = c.embedBaseUrl || '';
         form.embedModel = c.embedModel || '';
         form.externalAllowed = !!c.externalAllowed;
+        form.mcpClientEnabled = !!c.mcpClientEnabled;
+        form.mcpClientUrl = c.mcpClientUrl || '';
+        form.rerankProvider = c.rerankProvider || 'none';
       }
       users.value = await admin.listUsers();
     });
@@ -100,6 +115,9 @@ export default {
           llmBaseUrl: form.llmBaseUrl, llmModel: form.llmModel,
           embedBaseUrl: form.embedBaseUrl, embedModel: form.embedModel,
           externalAllowed: String(form.externalAllowed),
+          mcpClientEnabled: String(form.mcpClientEnabled),
+          mcpClientUrl: form.mcpClientUrl,
+          rerankProvider: form.rerankProvider,
         };
         if (form.llmApiKey) payload.llmApiKey = form.llmApiKey;
         if (form.embedApiKey) payload.embedApiKey = form.embedApiKey;
@@ -130,6 +148,17 @@ export default {
       } finally { testing.value = false; }
     }
 
+    async function testMcpClick() {
+      testing.value = true; testMsg.value = '';
+      try {
+        const r = await admin.testMcp();
+        testOk.value = !!r.ok;
+        testMsg.value = r.ok
+          ? `MCP 连接 OK:${(r.tools || []).length} 个远端工具(${(r.tools || []).map(t => t.name).join(', ')})`
+          : 'MCP 测试失败: ' + r.error;
+      } finally { testing.value = false; }
+    }
+
     async function createUser() {
       const r = await admin.createUser({ username: nu.username.trim(), password: nu.password, role: nu.role });
       if (!r.ok) { alert('创建失败(HTTP ' + r.status + ')'); return; }
@@ -156,7 +185,7 @@ export default {
     }
 
     return { cfg, users, form, nu, saving, testing, testMsg, testOk,
-             save, testLlmClick, testEmbedClick, createUser, changeRole, changeStatus, resetPwd };
+             save, testLlmClick, testEmbedClick, testMcpClick, createUser, changeRole, changeStatus, resetPwd };
   },
 };
 </script>

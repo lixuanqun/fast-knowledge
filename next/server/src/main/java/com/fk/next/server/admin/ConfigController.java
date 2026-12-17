@@ -52,6 +52,9 @@ public class ConfigController {
         out.put("embedApiKeySet", !config.get(ConfigService.K_EMB_KEY).isEmpty());
         out.put("embedModel", config.get(ConfigService.K_EMB_MODEL));
         out.put("externalAllowed", config.externalAllowed());
+        out.put("mcpClientEnabled", "true".equalsIgnoreCase(config.get("mcp.client.enabled")));
+        out.put("mcpClientUrl", config.get("mcp.client.url"));
+        out.put("rerankProvider", config.get("rerank.provider").isEmpty() ? "none" : config.get("rerank.provider"));
         return out;
     }
 
@@ -66,6 +69,9 @@ public class ConfigController {
         mapIfPresent(body, "embedApiKey", ConfigService.K_EMB_KEY, updates);
         mapIfPresent(body, "embedModel", ConfigService.K_EMB_MODEL, updates);
         mapIfPresent(body, "externalAllowed", ConfigService.K_EXT_ALLOWED, updates);
+        mapIfPresent(body, "mcpClientEnabled", "mcp.client.enabled", updates);
+        mapIfPresent(body, "mcpClientUrl", "mcp.client.url", updates);
+        mapIfPresent(body, "rerankProvider", "rerank.provider", updates);
         try {
             config.save(updates);
         } catch (IllegalArgumentException e) {
