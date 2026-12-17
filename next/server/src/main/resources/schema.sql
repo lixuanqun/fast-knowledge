@@ -274,6 +274,18 @@ CREATE TABLE IF NOT EXISTS fk_agent (
     created_at TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+-- M3-A 服务账号 API Key(2.x 基因:系统集成鉴权;hash 存储,明文仅创建时返回一次)
+CREATE TABLE IF NOT EXISTS fk_api_key (
+    id         VARCHAR(64)  NOT NULL PRIMARY KEY,
+    name       VARCHAR(128) NOT NULL,
+    key_hash   VARCHAR(128) NOT NULL UNIQUE,
+    scope      VARCHAR(16)  NOT NULL DEFAULT 'READ',   -- READ/WRITE
+    status     VARCHAR(16)  NOT NULL DEFAULT 'ACTIVE',
+    created_by VARCHAR(64)  NULL,
+    last_used_at TIMESTAMP  NULL,
+    created_at TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
 -- 起步类型字典(≤30,红线三)
 MERGE INTO fk_kg_type (name, kind) KEY(name, kind) VALUES ('设备', 'ENTITY');
 MERGE INTO fk_kg_type (name, kind) KEY(name, kind) VALUES ('部门', 'ENTITY');

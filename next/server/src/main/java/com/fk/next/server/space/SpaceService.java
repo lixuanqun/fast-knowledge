@@ -22,20 +22,25 @@ public class SpaceService {
         this.spaces = spaces;
     }
 
-    public record Actor(long userId, String username, boolean systemAdmin) {}
+    public record Actor(long userId, String username, boolean systemAdmin, String apiScope) {}
 
     public Actor actor(HttpServletRequest request) {
         Object uid = request.getAttribute("userId");
         Object name = request.getAttribute("username");
         Object role = request.getAttribute("role");
+        Object scope = request.getAttribute("apiKeyScope");
         return new Actor(uid == null ? -1 : ((Number) uid).longValue(),
                 name == null ? "unknown" : String.valueOf(name),
-                "ADMIN".equals(String.valueOf(role)));
+                "ADMIN".equals(String.valueOf(role)),
+                scope == null ? null : String.valueOf(scope));
     }
 
-    /** 有效角色:系统 ADMIN 隐式空间 ADMIN,否则成员角色 */
+    /** 有效角色:系统 ADMIN 隐式空间 ADMIN;API Key 按 scope 全空间 READ/WRITE;否则成员角色 */
     public String effectiveRole(String spaceId, Actor actor) {
         if (actor.systemAdmin()) return SpaceRepository.ROLE_ADMIN;
+        if (actor.apiScope() != null) {
+            return "WRITE".equals(actor.apiScope()) ? SpaceRepository.ROLE_WRITE : SpaceRepository.ROLE_READ;
+        }
         return spaces.roleOf(spaceId, actor.userId());
     }
 
