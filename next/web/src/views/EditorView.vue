@@ -11,11 +11,11 @@
         <span class="badge" v-if="pageStatus === 'PUBLISHED'" :class="verifyBadge">
           {{ verifyBadge === 'VERIFIED' ? '已验证 · ' + dueText : verifyBadge === 'EXPIRED' ? '验证过期' : '未验证' }}
         </span>
-        <button @click="aiWrite" :disabled="streaming">✨ AI 流式写入</button>
-        <button @click="abortStream" v-if="streaming">■ 中止</button>
-        <button @click="save">💾 保存</button>
-        <button class="btn-publish" v-if="pageStatus === 'DRAFT'" @click="publish">✓ 转正</button>
-        <button @click="exportMd">导出 Markdown</button>
+        <button @click="aiWrite" :disabled="streaming"><FkIcon name="sparkle" :size="14" /><span>AI 流式写入</span></button>
+        <button @click="abortStream" v-if="streaming"><FkIcon name="stop" :size="14" /><span>中止</span></button>
+        <button @click="save"><FkIcon name="save" :size="14" /><span>保存</span></button>
+        <button class="btn-publish" v-if="pageStatus === 'DRAFT'" @click="publish"><FkIcon name="check" :size="14" /><span>转正</span></button>
+        <button @click="exportMd"><FkIcon name="download" :size="14" /><span>导出 Markdown</span></button>
       </div>
     </div>
 
@@ -37,6 +37,7 @@
 <script>
 import { ref, onMounted, onBeforeUnmount } from 'vue';
 import { useRoute } from 'vue-router';
+import FkIcon from '../components/FkIcon.vue';
 import { askStream } from '../api/qa.js';
 import { getPage, createPage, savePage, publishPage,
          acquireLock, heartbeatLock, releaseLocks, listLocks } from '../api/pages.js';
@@ -60,6 +61,7 @@ A 类设备检修周期为**每 6 个月一次**。
 
 export default {
   name: 'EditorView',
+  components: { FkIcon },
   setup() {
     const route = useRoute();
     const editorEl = ref(null);
@@ -277,7 +279,8 @@ export default {
     margin-left: 8px; padding: 7px 16px; cursor: pointer;
     border: 1px solid var(--fk-border); border-radius: 8px;
     background: var(--fk-card-bg); color: var(--fk-text-regular); font-size: 13px;
-    transition: all 0.15s ease;
+    display: inline-flex; align-items: center; gap: 6px;
+    transition: border-color 0.15s ease, color 0.15s ease;
 }
 .actions button:hover:not(:disabled) { border-color: var(--fk-primary); color: var(--fk-primary); }
 .actions button:disabled { opacity: 0.55; cursor: default; }

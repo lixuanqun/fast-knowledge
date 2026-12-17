@@ -2,10 +2,10 @@
   <div class="login-bg">
     <div class="login-card">
       <div class="login-logo">
-        <div class="logo-icon">FK</div>
+        <div class="logo-icon"><FkIcon name="logo" :size="22" /></div>
         <div>
-          <div class="login-name">Fast Knowledge</div>
-          <div class="login-sub">3.0 · 知识工作平台</div>
+          <div class="login-name">Kive</div>
+          <div class="login-sub">知识工作平台 · 私有化部署</div>
         </div>
       </div>
 
@@ -27,7 +27,7 @@
         🔐 企业统一身份登录(OIDC)
       </button>
       <p class="hint" v-if="sso.ldapEnabled">已接入企业 LDAP:请直接使用域账号登录</p>
-      <p class="hint">M0 默认账号：admin / admin123（首登改密 M1 提供）</p>
+      <p class="hint">默认账号 admin / admin123 · 登录后点右上角头像自助改密</p>
     </div>
   </div>
 </template>
@@ -36,9 +36,11 @@
 import { ref, reactive, onMounted } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import { login, getToken, storeAuth } from '../api/auth.js';
+import FkIcon from '../components/FkIcon.vue';
 
 export default {
   name: 'LoginView',
+  components: { FkIcon },
   setup() {
     const router = useRouter();
     const route = useRoute();
@@ -92,22 +94,26 @@ export default {
 .login-bg {
     height: 100vh;
     display: flex; align-items: center; justify-content: center;
-    background: linear-gradient(160deg, #e8f3ff 0%, #f5f7fa 45%, #f0f5ff 100%);
+    background:
+        radial-gradient(1100px 500px at 15% -10%, var(--fk-primary-light) 0%, transparent 60%),
+        radial-gradient(900px 460px at 90% 110%, var(--fk-primary-light) 0%, transparent 55%),
+        var(--fk-page-bg);
 }
 .login-card {
-    width: 380px; padding: 36px 40px;
+    width: 380px; padding: 40px;
     background: var(--fk-card-bg);
-    border-radius: var(--fk-card-radius);
+    border: 1px solid var(--fk-border);
+    border-radius: 16px;
     box-shadow: var(--fk-card-shadow);
 }
-.login-logo { display: flex; align-items: center; gap: 12px; margin-bottom: 28px; }
+.login-logo { display: flex; align-items: center; gap: 12px; margin-bottom: 30px; }
 .logo-icon {
-    width: 44px; height: 44px; border-radius: 10px;
+    width: 46px; height: 46px; border-radius: 13px;
     background: var(--fk-primary); color: #fff;
-    font-size: 15px; font-weight: 700;
     display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 4px 12px rgba(79, 70, 229, 0.3);
 }
-.login-name { font-size: 18px; font-weight: 700; color: var(--fk-text-primary); }
+.login-name { font-size: 20px; font-weight: 700; color: var(--fk-text-primary); letter-spacing: 0.3px; }
 .login-sub { font-size: 12px; color: var(--fk-text-secondary); }
 
 .field { margin-bottom: 16px; }

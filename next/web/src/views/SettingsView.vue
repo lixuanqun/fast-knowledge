@@ -77,7 +77,7 @@
         <label>同步间隔(分钟)<input v-model="form.connectorInterval" placeholder="30" /></label>
       </div>
       <div class="row">
-        <button @click="syncNow" :disabled="syncing">{{ syncing ? '同步中…' : '🔄 立即同步目录' }}</button>
+        <button @click="syncNow" :disabled="syncing"><FkIcon name="refresh" :size="14" /><span>{{ syncing ? '同步中…' : '立即同步目录' }}</span></button>
         <span class="test-result" :class="testOk ? 'ok' : 'bad'" v-if="syncMsg">{{ syncMsg }}</span>
       </div>
     </section>
@@ -119,9 +119,11 @@
 import { ref, reactive, onMounted } from 'vue';
 import { getUser } from '../api/auth.js';
 import * as admin from '../api/admin.js';
+import FkIcon from '../components/FkIcon.vue';
 
 export default {
   name: 'SettingsView',
+  components: { FkIcon },
   setup() {
     const me = getUser() || {};
     const cfg = ref(null);
@@ -292,6 +294,7 @@ button {
   padding: 7px 14px; cursor: pointer; font-size: 13px;
   border: 1px solid var(--fk-border); border-radius: 8px;
   background: var(--fk-card-bg); color: var(--fk-text-regular);
+  display: inline-flex; align-items: center; gap: 6px;
 }
 button:disabled { opacity: 0.55; cursor: default; }
 .btn-primary { background: var(--fk-primary); border-color: var(--fk-primary); color: #fff; }

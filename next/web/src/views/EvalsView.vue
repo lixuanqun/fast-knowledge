@@ -16,8 +16,8 @@
 
     <div v-if="datasetId" class="card">
       <div class="row">
-        <button class="btn-primary" @click="run(false)" :disabled="running">▶ 跑检索评测</button>
-        <button @click="run(true)" :disabled="running">▶ 含生成忠实度(LLM judge)</button>
+        <button class="btn-primary" @click="run(false)" :disabled="running"><FkIcon name="play" :size="13" /><span>跑检索评测</span></button>
+        <button @click="run(true)" :disabled="running"><FkIcon name="play" :size="13" /><span>含生成忠实度(LLM judge)</span></button>
         <span class="hint" v-if="running">运行中…</span>
       </div>
 
@@ -88,9 +88,11 @@
 import { ref, reactive, onMounted } from 'vue';
 import * as evals from '../api/evals.js';
 import { currentSpace } from '../api/spaces.js';
+import FkIcon from '../components/FkIcon.vue';
 
 export default {
   name: 'EvalsView',
+  components: { FkIcon },
   setup() {
     const datasets = ref([]);
     const datasetId = ref('');
@@ -188,6 +190,7 @@ button {
   padding: 7px 14px; cursor: pointer; font-size: 13px;
   border: 1px solid var(--fk-border); border-radius: 8px;
   background: var(--fk-card-bg); color: var(--fk-text-regular);
+  display: inline-flex; align-items: center; gap: 6px;
 }
 button:disabled { opacity: 0.55; cursor: default; }
 .btn-primary { background: var(--fk-primary); border-color: var(--fk-primary); color: #fff; }

@@ -3,7 +3,7 @@
     <div class="qa-card">
       <div class="qa-log" ref="logEl">
         <div v-if="!messages.length" class="empty">
-          <div class="empty-icon">💬</div>
+          <div class="empty-icon"><FkIcon name="sparkle" :size="30" /></div>
           <p class="empty-title">问问你的知识库</p>
           <p class="empty-sub">回答带引用来源，可点击定位原文</p>
         </div>
@@ -23,7 +23,7 @@
             <div class="refs" v-if="m.refs && m.refs.length">
               <span class="refs-label">引用来源:</span>
               <button class="ref-chip" v-for="(r, j) in m.refs" :key="r.chunkId || j" @click="openRef(r)">
-                📄 {{ r.source }}<i v-if="r.kind"> · {{ r.kind }}</i>
+                <FkIcon name="file" :size="12" />{{ r.source }}<i v-if="r.kind"> · {{ r.kind }}</i>
               </button>
             </div>
           </div>
@@ -33,8 +33,7 @@
       <div class="qa-input">
         <input v-model="draft" placeholder="问点知识…（如：A 类设备的检修周期是多少）"
                @keyup.enter="send" :disabled="busy" />
-        <button @click="send" :disabled="busy || !draft.trim()">{{ busy ? '回答中…' : '提问' }}</button>
-      </div>
+        <button @click="send" :disabled="busy || !draft.trim()">{{ busy ? '回答中…' : '提问' }}</button>      </div>
     </div>
   </div>
 </template>
@@ -42,11 +41,13 @@
 <script>
 import { ref, nextTick, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
+import FkIcon from '../components/FkIcon.vue';
 import { askStream, hasSessionState } from '../api/qa.js';
 import { currentSpace } from '../api/spaces.js';
 
 export default {
   name: 'QaView',
+  components: { FkIcon },
   setup() {
     const router = useRouter();
     const sessionId = 'web-' + Math.random().toString(36).slice(2, 8);
@@ -134,7 +135,11 @@ export default {
 }
 .qa-log { flex: 1; overflow: auto; padding: 20px; }
 .empty { text-align: center; padding: 80px 0 40px; color: var(--fk-text-secondary); }
-.empty-icon { font-size: 40px; margin-bottom: 8px; }
+.empty-icon {
+    width: 56px; height: 56px; margin: 0 auto 12px; border-radius: 16px;
+    background: var(--fk-primary-light); color: var(--fk-primary);
+    display: flex; align-items: center; justify-content: center;
+}
 .empty-title { font-size: 16px; color: var(--fk-text-primary); margin: 0 0 4px; }
 .empty-sub { font-size: 13px; margin: 0; }
 
@@ -149,6 +154,7 @@ export default {
     padding: 3px 10px; font-size: 12px; cursor: pointer;
     border: 1px solid var(--fk-border); border-radius: 12px;
     background: var(--fk-card-bg); color: var(--fk-primary);
+    display: inline-flex; align-items: center; gap: 5px;
 }
 .ref-chip:hover { border-color: var(--fk-primary); }
 .ref-chip i { font-style: normal; color: var(--fk-text-secondary); }

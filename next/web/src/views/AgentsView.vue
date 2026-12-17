@@ -3,8 +3,8 @@
     <div class="ag-head">
       <h2>Agent 工作台</h2>
       <div class="head-actions">
-        <label class="file-label">📦 导入 skill.json<input type="file" accept=".json" @change="onImport" /></label>
-        <button class="btn-primary" @click="openEdit(null)">+ 新建 Agent</button>
+        <label class="file-label"><FkIcon name="package" :size="14" /> 导入 skill.json<input type="file" accept=".json" @change="onImport" /></label>
+        <button class="btn-primary" @click="openEdit(null)"><FkIcon name="plus" :size="14" /><span>新建 Agent</span></button>
       </div>
     </div>
 
@@ -19,9 +19,9 @@
           <div class="ag-meta">工具:{{ a.TOOLS ?? a.tools }} · 空间:{{ a.SPACE_ID ?? a.space_id ?? '全部' }}</div>
         </div>
         <div class="cand-actions">
-          <button @click="openRun(a)">▶ 运行</button>
+          <button @click="openRun(a)"><FkIcon name="play" :size="13" /><span>运行</span></button>
           <button @click="openEdit(a)">编辑</button>
-          <button @click="downloadSkill(a)">⬇ Skill 包</button>
+          <button @click="downloadSkill(a)"><FkIcon name="download" :size="13" /><span>Skill 包</span></button>
           <button class="btn-danger" @click="del(a)">删除</button>
         </div>
       </div>
@@ -69,9 +69,11 @@
 import { ref, reactive, onMounted } from 'vue';
 import * as agentsApi from '../api/agents.js';
 import { authHeaders } from '../api/auth.js';
+import FkIcon from '../components/FkIcon.vue';
 
 export default {
   name: 'AgentsView',
+  components: { FkIcon },
   setup() {
     const agents = ref([]);
     const editOpen = ref(false);
@@ -166,9 +168,10 @@ export default {
 .ag-head h2 { margin: 0; font-size: 18px; color: var(--fk-text-primary); }
 .head-actions { display: flex; gap: 8px; align-items: center; }
 .file-label {
-    font-size: 13px; color: var(--fk-text-regular); cursor: pointer;
-    border: 1px solid var(--fk-border); border-radius: 8px; padding: 7px 12px;
-    background: var(--fk-card-bg); position: relative; overflow: hidden;
+  font-size: 13px; color: var(--fk-text-regular); cursor: pointer;
+  border: 1px solid var(--fk-border); border-radius: 8px; padding: 7px 12px;
+  background: var(--fk-card-bg); position: relative; overflow: hidden;
+  display: inline-flex; align-items: center; gap: 6px;
 }
 .file-label input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 .ag-list { display: flex; flex-direction: column; gap: 10px; }
@@ -185,9 +188,10 @@ export default {
 }
 .badge.off { background: var(--fk-surface-muted); color: var(--fk-text-secondary); }
 button {
-    padding: 7px 14px; cursor: pointer; font-size: 13px;
-    border: 1px solid var(--fk-border); border-radius: 8px;
-    background: var(--fk-card-bg); color: var(--fk-text-regular);
+  padding: 7px 14px; cursor: pointer; font-size: 13px;
+  border: 1px solid var(--fk-border); border-radius: 8px;
+  background: var(--fk-card-bg); color: var(--fk-text-regular);
+  display: inline-flex; align-items: center; gap: 6px;
 }
 button:hover:not(:disabled) { border-color: var(--fk-primary); color: var(--fk-primary); }
 button:disabled { opacity: 0.55; cursor: default; }

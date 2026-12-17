@@ -4,12 +4,12 @@
       <h2>审核转正 · AI 起草候选</h2>
       <div class="head-actions">
         <button @click="doExport" :disabled="exporting" title="全量导出:页面/解析产物/审核与问答留痕(ZIP)">
-          {{ exporting ? '导出中…' : '⬇ 导出数据' }}
+          <FkIcon name="download" :size="14" /><span>{{ exporting ? '导出中…' : '导出数据' }}</span>
         </button>
-        <button @click="pickFile" :disabled="importing">📄 导入文档</button>
+        <button @click="pickFile" :disabled="importing"><FkIcon name="upload" :size="14" /><span>导入文档</span></button>
         <input type="file" ref="fileInput" class="hidden-file"
                accept=".txt,.md,.html,.htm,.pdf" @change="onFilePicked" />
-        <button class="btn-primary" @click="openDraftDialog" :disabled="drafting">✨ AI 起草页面</button>
+        <button class="btn-primary" @click="openDraftDialog" :disabled="drafting"><FkIcon name="sparkle" :size="14" /><span>AI 起草页面</span></button>
       </div>
     </div>
 
@@ -62,7 +62,7 @@
       <div class="gap-head">
         <h3>知识缺口 · 检索无命中<span class="gap-hint">(巡检会自动起草候选,也可直接在下方忽略)</span></h3>
         <button @click="runInspection" :disabled="inspecting">
-          {{ inspecting ? '巡检起草中…' : '🔍 立即巡检' }}
+          {{ inspecting ? '巡检起草中…' : '' }}<FkIcon v-if="!inspecting" name="search" :size="14" /><span v-if="!inspecting">立即巡检</span>
         </button>
       </div>
       <div class="gap-list">
@@ -110,7 +110,7 @@
       <div class="gap-head">
         <h3>验证与背书<span class="gap-hint">(AI 每日自动质检并留痕;背书与裁决属于人)</span></h3>
         <button @click="runVerifyInspection" :disabled="verifying">
-          {{ verifying ? '质检中…' : '🩺 立即质检' }}
+          {{ verifying ? '质检中…' : '' }}<FkIcon v-if="!verifying" name="stetho" :size="14" /><span v-if="!verifying">立即质检</span>
         </button>
       </div>
       <div class="verify-list">
@@ -118,7 +118,7 @@
           <div class="verify-main">
             <span class="badge" :class="v.badge">{{ v.badge === 'EXPIRED' ? '背书过期' : '未背书' }}</span>
             <span class="verify-title">{{ v.title }}</span>
-            <div class="verify-ai" v-if="v.aiVerdict">
+            <div class="verify-ai" :class="{ warn: v.aiVerdict === 'NEEDS_REVERIFY' }" v-if="v.aiVerdict">
               AI 质检:{{ v.aiVerdict === 'NEEDS_REVERIFY' ? '建议复核' : '未见异常' }}
               (置信 {{ (v.aiConfidence * 100).toFixed(0) }}%)
               <span v-if="v.aiReasons">— {{ v.aiReasons }}</span>
@@ -126,7 +126,7 @@
             <div class="verify-ai muted" v-else>尚未 AI 质检(点右上「立即质检」)</div>
           </div>
           <div class="cand-actions">
-            <button class="btn-verify" @click="doVerify(v)">✓ 背书验证(180天)</button>
+            <button class="btn-verify" @click="doVerify(v)"><FkIcon name="check" :size="14" /><span>背书验证(180天)</span></button>
           </div>
         </div>
       </div>
@@ -222,6 +222,7 @@
 <script>
 import { ref, reactive, onMounted, onBeforeUnmount } from 'vue';
 import { useRouter } from 'vue-router';
+import FkIcon from '../components/FkIcon.vue';
 import { listPages, getPage, publishPage, rejectPage, getReviewStats, listGaps, runInspect, ignoreGap as apiIgnoreGap,
          listVerifyQueue, verifyPage, runVerifyInspect, listConflicts, resolveConflict,
          listGroundings, decideGrounding, getKgStats } from '../api/pages.js';
@@ -236,6 +237,7 @@ import { lineDiff } from '../lib/linediff.js';
 
 export default {
   name: 'ReviewView',
+  components: { FkIcon },
   setup() {
     const router = useRouter();
     const drafts = ref([]);
@@ -498,7 +500,8 @@ button {
   padding: 7px 14px; cursor: pointer; font-size: 13px;
   border: 1px solid var(--fk-border); border-radius: 8px;
   background: var(--fk-card-bg); color: var(--fk-text-regular);
-  transition: all 0.15s ease;
+  display: inline-flex; align-items: center; gap: 6px;
+  transition: border-color 0.15s ease, color 0.15s ease;
 }
 button:hover:not(:disabled) { border-color: var(--fk-primary); color: var(--fk-primary); }
 button:disabled { opacity: 0.55; cursor: default; }
@@ -507,7 +510,7 @@ button:disabled { opacity: 0.55; cursor: default; }
 .btn-danger:hover:not(:disabled) { border-color: var(--fk-danger); color: var(--fk-danger); }
 .btn-mini { padding: 2px 10px; font-size: 12px; }
 
-.stats-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(108px, 1fr)); gap: 10px; margin-bottom: 16px; }
+.stats-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 16px; }
 .stat-card {
   background: var(--fk-card-bg); border: 1px solid var(--fk-border);
   border-radius: var(--fk-card-radius); padding: 12px 8px; text-align: center;
@@ -545,13 +548,16 @@ button:disabled { opacity: 0.55; cursor: default; }
 }
 .verify-main { min-width: 0; }
 .verify-title { font-size: 14px; font-weight: 600; color: var(--fk-text-primary); }
-.verify-ai { font-size: 12px; color: var(--fk-warning); margin-top: 4px; }
+.verify-ai { font-size: 12px; color: var(--fk-text-secondary); margin-top: 4px; line-height: 1.6; }
+.verify-ai.warn { color: var(--fk-warning); }
 .verify-ai.muted { color: var(--fk-text-secondary); }
 .badge.UNVERIFIED { background: var(--fk-surface-muted); color: var(--fk-text-secondary); border: 1px solid var(--fk-border); }
 .badge.EXPIRED { background: var(--fk-warning-bg); color: var(--fk-warning); }
 .badge.VERIFIED { background: var(--fk-success-bg); color: var(--fk-success); }
-.btn-verify { background: var(--fk-success); border-color: var(--fk-success); color: #fff; }
-.btn-verify:hover:not(:disabled) { opacity: 0.88; color: #fff; }
+.btn-verify {
+  background: var(--fk-success-bg); border: 1px solid var(--fk-success); color: var(--fk-success);
+}
+.btn-verify:hover:not(:disabled) { opacity: 0.85; color: var(--fk-success); }
 
 .contrib-list { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
 .contrib-row { display: flex; gap: 10px; align-items: center; font-size: 13px; color: var(--fk-text-regular); }
