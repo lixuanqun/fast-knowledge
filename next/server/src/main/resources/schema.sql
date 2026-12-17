@@ -128,6 +128,50 @@ CREATE TABLE IF NOT EXISTS fk_config (
     updated_at TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+-- M1-G 评测闭环(2.x WP3 吸收:golden set 门禁,检索/问答类功能合入前置)
+CREATE TABLE IF NOT EXISTS fk_eval_dataset (
+    id         VARCHAR(64)  NOT NULL PRIMARY KEY,
+    name       VARCHAR(128) NOT NULL,
+    space_id   VARCHAR(64)  NOT NULL DEFAULT 'default',
+    top_k      INT          NOT NULL DEFAULT 5,
+    created_at TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS fk_eval_case (
+    id                VARCHAR(64)  NOT NULL PRIMARY KEY,
+    dataset_id        VARCHAR(64)  NOT NULL,
+    question          VARCHAR(512) NOT NULL,
+    expected_page_ids VARCHAR(512) NULL,   -- 逗号分隔
+    expected_keywords VARCHAR(512) NULL,   -- 逗号分隔
+    enabled           TINYINT      NOT NULL DEFAULT 1
+);
+
+CREATE TABLE IF NOT EXISTS fk_eval_run (
+    id          VARCHAR(64) NOT NULL PRIMARY KEY,
+    dataset_id  VARCHAR(64) NOT NULL,
+    status      VARCHAR(16) NOT NULL DEFAULT 'RUNNING',   -- RUNNING/DONE/FAILED
+    with_judge  TINYINT     NOT NULL DEFAULT 0,
+    metrics_json MEDIUMTEXT NULL,
+    started_at  TIMESTAMP   NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    finished_at TIMESTAMP   NULL
+);
+
+CREATE TABLE IF NOT EXISTS fk_eval_run_item (
+    id            VARCHAR(64)  NOT NULL PRIMARY KEY,
+    run_id        VARCHAR(64)  NOT NULL,
+    case_id       VARCHAR(64)  NOT NULL,
+    question      VARCHAR(512) NOT NULL,
+    hit_page_ids  VARCHAR(512) NULL,
+    first_hit_rank INT         NULL,
+    recall        DOUBLE       NOT NULL DEFAULT 0,
+    keyword_hit   TINYINT      NOT NULL DEFAULT 0,
+    faithfulness  DOUBLE       NULL,
+    latency_ms    INT          NOT NULL DEFAULT 0
+);
+
+CREATE INDEX IF NOT EXISTS idx_eval_case_ds ON fk_eval_case (dataset_id);
+CREATE INDEX IF NOT EXISTS idx_eval_item_run ON fk_eval_run_item (run_id);
+
 -- M1-D 块索引(检索单元=块;在线块与文件解析块同池原则的 3.0 起步形态)
 -- embed_vec:逗号分隔 float32;embedding 未配置时为 NULL(降级纯关键词)
 CREATE TABLE IF NOT EXISTS fk_block (

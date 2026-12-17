@@ -24,6 +24,9 @@
         <router-link to="/settings" class="menu-item" :class="{ active: route.path === '/settings' }">
           <span class="mi-icon">⚙️</span><span>系统设置</span>
         </router-link>
+        <router-link to="/evals" class="menu-item" :class="{ active: route.path === '/evals' }">
+          <span class="mi-icon">📊</span><span>评测门禁</span>
+        </router-link>
       </nav>
       <div class="aside-note">
         <p>M0 骨架</p>
