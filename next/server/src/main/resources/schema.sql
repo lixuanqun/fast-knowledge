@@ -251,6 +251,16 @@ CREATE TABLE IF NOT EXISTS fk_notif_read (
     last_read_id BIGINT NOT NULL DEFAULT 0
 );
 
+-- M2-D 段落级编辑锁(协同增强先行件:段落锁+发布合并;实时协同 CRDT 留探索)
+CREATE TABLE IF NOT EXISTS fk_page_lock (
+    page_id    VARCHAR(64) NOT NULL,
+    lock_key   VARCHAR(32) NOT NULL,     -- 块序号(顶层 block ord)或 'page'
+    user_id    BIGINT      NOT NULL,
+    username   VARCHAR(64) NOT NULL,
+    expires_at TIMESTAMP   NOT NULL,
+    PRIMARY KEY (page_id, lock_key)
+);
+
 -- 起步类型字典(≤30,红线三)
 MERGE INTO fk_kg_type (name, kind) KEY(name, kind) VALUES ('设备', 'ENTITY');
 MERGE INTO fk_kg_type (name, kind) KEY(name, kind) VALUES ('部门', 'ENTITY');

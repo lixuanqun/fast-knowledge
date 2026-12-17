@@ -23,13 +23,44 @@ export async function createPage(title, contentMd, spaceId = 'default') {
     return resp.json();
 }
 
-export async function savePage(pageId, title, contentMd) {
+export async function savePage(pageId, title, contentMd, baseUpdatedAt = null) {
     const resp = await fetch(`/api/pages/${encodeURIComponent(pageId)}`, {
         method: 'PUT',
         headers: authHeaders({ "Content-Type": "application/json" }),
-        body: JSON.stringify({ title, contentMd }),
+        body: JSON.stringify({ title, contentMd, baseUpdatedAt }),
+    });
+    if (resp.status === 409) {
+        return { ok: false, conflict: true, body: await resp.json() };
+    }
+    return { ok: resp.ok, conflict: false };
+}
+
+/** M2-D 段落锁 */
+export async function acquireLock(pageId, lockKey) {
+    const resp = await fetch(`/api/pages/${encodeURIComponent(pageId)}/lock`, {
+        method: 'POST',
+        headers: authHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ lockKey }),
+    });
+    return { ok: resp.ok, status: resp.status, msg: resp.ok ? '' : await resp.text() };
+}
+export async function heartbeatLock(pageId, lockKey) {
+    const resp = await fetch(`/api/pages/${encodeURIComponent(pageId)}/lock/heartbeat`, {
+        method: 'POST',
+        headers: authHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ lockKey }),
     });
     return resp.ok;
+}
+export async function releaseLocks(pageId) {
+    const resp = await fetch(`/api/pages/${encodeURIComponent(pageId)}/lock`, {
+        method: 'DELETE', headers: authHeaders(),
+    });
+    return resp.ok;
+}
+export async function listLocks(pageId) {
+    const resp = await fetch(`/api/pages/${encodeURIComponent(pageId)}/locks`, { headers: authHeaders() });
+    return resp.ok ? await resp.json() : [];
 }
 
 /** 转正：DRAFT → PUBLISHED（服务端比对 ai_draft_md 记 AS_IS/EDITED） */

@@ -22,6 +22,7 @@
     <div class="doc-meta">
       <span>页面：<input class="title-in" v-model="docTitle" /></span>
       <span class="st">{{ status }}</span>
+      <span class="lock-warn" v-if="otherLocks">🔒 {{ otherLocks }}</span>
     </div>
 
     <div class="editor-host" ref="editorEl"></div>
@@ -37,7 +38,8 @@
 import { ref, onMounted, onBeforeUnmount } from 'vue';
 import { useRoute } from 'vue-router';
 import { askStream } from '../api/qa.js';
-import { getPage, createPage, savePage, publishPage } from '../api/pages.js';
+import { getPage, createPage, savePage, publishPage,
+         acquireLock, heartbeatLock, releaseLocks, listLocks } from '../api/pages.js';
 import { currentSpace } from '../api/spaces.js';
 // 编辑器栈走动态 import（懒加载 450KB + 规避 vite 静态提升与 deps 优化的实例分裂——
 // 静态 import 实测触发 "plugin is not a function"，动态 import 稳定成功，spike 实锤 #5）
@@ -71,6 +73,10 @@ export default {
     const verifyBadge = ref('UNVERIFIED');
     const dueText = ref('');
     const supersededBy = ref('');
+    const otherLocks = ref('');
+    let baseUpdatedAt = '';
+    let myLockKey = null;
+    let lockTimer = null;
     let crepe = null;
     let handle = null;
 
@@ -95,6 +101,7 @@ export default {
           initialMd = page.contentMd || '';
           pageStatus.value = page.status || 'PUBLISHED';
           pageVersion.value = page.version || 1;
+          baseUpdatedAt = String(page.updatedAt || '');
           supersededBy.value = page.supersededBy || '';
           // M2-A 验证徽章:未背书 / 有效期内 / 过期
           if (page.verifiedAt) {
@@ -116,13 +123,47 @@ export default {
         crepe.editor.use(streamingApi.streaming);
         await crepe.create();
         status.value = '就绪';
+        startLockLoop(crepeMod);
       } catch (e) {
         status.value = '初始化失败：' + e.message;
       }
     });
 
+    /**
+     * M2-D 段落锁循环:2s 轮询当前顶层块序 → 变化时换锁;20s 心跳;10s 拉他人锁横幅。
+     * 块序取 ProseMirror selection 的顶层 index(editorViewCtx,spike 同款 kit 导入纪律)。
+     */
+    function startLockLoop(crepeMod) {
+      const tick = async () => {
+        try {
+          const { editorViewCtx } = await import('@milkdown/kit/core');
+          const view = crepe?.editor?.ctx?.get(editorViewCtx);
+          if (view) {
+            const pos = view.state.selection.from;
+            const key = String(view.state.doc.resolve(pos).index(0));
+            if (key !== myLockKey) {
+              if (myLockKey !== null) releaseLocks(pageId.value);
+              const r = await acquireLock(pageId.value, key);
+              if (r.ok) myLockKey = key;
+              else status.value = r.msg || '段落锁定失败';
+            } else if (myLockKey !== null) {
+              heartbeatLock(pageId.value, myLockKey);
+            }
+          }
+          const others = await listLocks(pageId.value);
+          otherLocks.value = others
+            .map(l => `${l.username} 正在编辑第 ${(l.lock_key ?? l.LOCK_KEY ?? 0)} 段`)
+            .join(';');
+        } catch { /* 锁为增强能力,失败不阻塞编辑 */ }
+      };
+      tick();
+      lockTimer = setInterval(tick, 10000);
+    }
+
     onBeforeUnmount(() => {
       handle?.cancel();
+      clearInterval(lockTimer);
+      if (myLockKey !== null) releaseLocks(pageId.value);
       crepe?.destroy();
     });
 
@@ -165,18 +206,31 @@ export default {
       mdOut.value = crepe?.getMarkdown() ?? '';
     }
 
-    /** 保存到页面模型（fk_page，markdown source of truth） */
+    /** 保存到页面模型（fk_page，markdown source of truth；M2-D 乐观并发合并） */
     async function save() {
       const md = crepe?.getMarkdown() ?? '';
-      const ok = await savePage(pageId.value, docTitle.value, md);
-      status.value = ok ? '已保存 ' + new Date().toLocaleTimeString() : '保存失败';
-      if (ok) exportMd();
+      const r = await savePage(pageId.value, docTitle.value, md, baseUpdatedAt);
+      if (r.conflict) {
+        // 发布合并先行件:他人已改 → 人裁 覆盖/重载
+        const overwrite = window.confirm('页面已被他人修改(乐观并发冲突)。\n确定=用我的内容覆盖;取消=重载最新内容。');
+        if (overwrite) {
+          const r2 = await savePage(pageId.value, docTitle.value, md, null);
+          status.value = r2.ok ? '已保存(覆盖他人修改) ' + new Date().toLocaleTimeString() : '保存失败';
+          if (r2.ok) { baseUpdatedAt = ''; exportMd(); }
+        } else {
+          window.location.reload();
+        }
+        return;
+      }
+      status.value = r.ok ? '已保存 ' + new Date().toLocaleTimeString() : '保存失败';
+      if (r.ok && r.body) baseUpdatedAt = String(r.body.updatedAt || '');
+      if (r.ok) exportMd();
     }
 
     /** 转正（M0.5 审核闭环）：先保存当前编辑，再 DRAFT → PUBLISHED；服务端比对 AI 快照记 AS_IS/EDITED */
     async function publish() {
       const md = crepe?.getMarkdown() ?? '';
-      await savePage(pageId.value, docTitle.value, md);
+      await savePage(pageId.value, docTitle.value, md, null); // 转正前强制落最新内容(绕过乐观锁,人裁语义)
       const r = await publishPage(pageId.value);
       if (r.ok && r.body) {
         pageStatus.value = r.body.status;
@@ -187,7 +241,7 @@ export default {
       }
     }
 
-    return { editorEl, mdOut, status, streaming, docTitle, pageStatus, pageVersion, verifyBadge, dueText, supersededBy,
+    return { editorEl, mdOut, status, streaming, docTitle, pageStatus, pageVersion, verifyBadge, dueText, supersededBy, otherLocks,
              aiWrite, abortStream, exportMd, save, publish };
   },
 };
@@ -222,6 +276,7 @@ export default {
     margin: 10px 0 12px; display: flex; gap: 12px; align-items: center;
 }
 .doc-meta .st { color: var(--fk-primary); }
+.doc-meta .lock-warn { color: var(--fk-warning); font-size: 12px; }
 .title-in {
     border: 1px solid transparent; background: transparent;
     font-size: 13px; color: var(--fk-text-regular);

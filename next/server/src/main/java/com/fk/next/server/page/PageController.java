@@ -29,7 +29,7 @@ public class PageController {
         this.spaces = spaces;
     }
 
-    public record PageInput(String title, String contentMd, String spaceId) {}
+    public record PageInput(String title, String contentMd, String spaceId, String baseUpdatedAt) {}
 
     @GetMapping
     public List<Map<String, Object>> list(@RequestParam(defaultValue = "default") String spaceId,
@@ -64,11 +64,19 @@ public class PageController {
     }
 
     @PutMapping("/{id}")
-    public ResponseEntity<PageRepository.Page> save(@PathVariable String id, @RequestBody PageInput in,
-                                                    HttpServletRequest request) {
+    public ResponseEntity<?> save(@PathVariable String id, @RequestBody PageInput in,
+                                  HttpServletRequest request) {
         return pages.findById(id)
                 .map(p -> {
                     spaces.requireWrite(p.spaceId(), spaces.actor(request));
+                    // M2-D 发布合并先行件:乐观并发——baseUpdatedAt 与服务端不一致 → 409(他人已改)
+                    if (in.baseUpdatedAt() != null && !in.baseUpdatedAt().isEmpty()
+                            && !String.valueOf(p.updatedAt()).equals(in.baseUpdatedAt())) {
+                        return ResponseEntity.status(409).body(Map.of(
+                                "error", "page modified by other",
+                                "serverUpdatedAt", String.valueOf(p.updatedAt()),
+                                "serverContent", p.contentMd() == null ? "" : p.contentMd()));
+                    }
                     pages.updateContent(id, in.title(), in.contentMd());
                     return ResponseEntity.ok(pages.findById(id).orElseThrow());
                 })
