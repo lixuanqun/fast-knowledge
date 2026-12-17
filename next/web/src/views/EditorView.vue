@@ -182,9 +182,10 @@ export default {
         },
         onResult: () => {},
         onDone: () => {
-          streamingApi.endStreamingCmd.run({ diffReview: false }); // M1: diffReview=true → 审阅面板（AI 转正需人工确认）
+          // M2-F:diffReview=true → Milkdown 内建审阅面板(AI 转正需人工确认,spike 规范)
+          streamingApi.endStreamingCmd.run({ diffReview: true });
           streaming.value = false;
-          status.value = '流式完成';
+          status.value = '流式完成(审阅面板:接受/拒绝 AI 修改)';
           exportMd();
         },
         onError: (err) => {

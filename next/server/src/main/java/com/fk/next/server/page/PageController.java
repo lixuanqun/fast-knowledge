@@ -63,6 +63,20 @@ public class PageController {
                 .orElse(ResponseEntity.notFound().build());
     }
 
+    /** M2-F diff 视图数据面:AI 原始快照(审核台区分 AI 产出与人工修改) */
+    @GetMapping("/{id}/ai-draft")
+    public ResponseEntity<?> aiDraft(@PathVariable String id, HttpServletRequest request) {
+        return pages.findById(id)
+                .map(p -> {
+                    spaces.requireWrite(p.spaceId(), spaces.actor(request));
+                    return ResponseEntity.ok(Map.of(
+                            "aiDraftMd", pages.findAiDraft(id) == null ? "" : pages.findAiDraft(id),
+                            "currentMd", p.contentMd() == null ? "" : p.contentMd(),
+                            "aiGenerated", p.aiGenerated()));
+                })
+                .orElse(ResponseEntity.notFound().build());
+    }
+
     @PutMapping("/{id}")
     public ResponseEntity<?> save(@PathVariable String id, @RequestBody PageInput in,
                                   HttpServletRequest request) {

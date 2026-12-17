@@ -194,7 +194,15 @@
           </div>
           <div class="cand-meta">{{ d.sourceSummary || '人工草稿' }} · {{ d.updatedAt }}</div>
           <div class="cand-preview" v-if="expanded[d.id]">
-            <pre>{{ previews[d.id] || '加载中…' }}</pre>
+            <!-- M2-F diff 视图:AI 原始产出 vs 当前内容(区分 AI 产出与人工修改) -->
+            <div class="diff-view" v-if="diffs[d.id]">
+              <div class="diff-head">AI 产出 ↔ 当前内容
+                <span class="diff-legend"><i class="dl-add">+人工新增</i><i class="dl-del">-AI 原文被改</i></span>
+              </div>
+              <pre class="diff-body"><template v-for="(l, k) in diffs[d.id]" :key="k"><span :class="'dl-' + l.type">{{ (l.type === 'add' ? '+ ' : l.type === 'del' ? '- ' : '  ') + l.text }}
+</span></template></pre>
+            </div>
+            <pre v-else>{{ previews[d.id] || '加载中…' }}</pre>
           </div>
         </div>
         <div class="cand-actions">
@@ -223,6 +231,8 @@ import { importFile } from '../api/files.js';
 import { exportAllZip } from '../api/export.js';
 import { currentSpace } from '../api/spaces.js';
 import { getContrib } from '../api/admin.js';
+import { getAiDraft } from '../api/pages.js';
+import { lineDiff } from '../lib/linediff.js';
 
 export default {
   name: 'ReviewView',
@@ -243,6 +253,7 @@ export default {
     const fileInput = ref(null);
     const expanded = reactive({});
     const previews = reactive({});
+    const diffs = reactive({});
 
     const showDialog = ref(false);
     const drafting = ref(false);
@@ -337,6 +348,11 @@ export default {
         try {
           const page = await getPage(d.id);
           previews[d.id] = (page.contentMd || '').slice(0, 800);
+          // AI 草稿:拉快照做行级 diff(M2-F 区分 AI 产出与人工修改)
+          if (d.aiGenerated) {
+            const ad = await getAiDraft(d.id);
+            if (ad && ad.aiGenerated) diffs[d.id] = lineDiff(ad.aiDraftMd, ad.currentMd);
+          }
         } catch (e) {
           previews[d.id] = '预览加载失败:' + e.message;
         }
@@ -460,7 +476,7 @@ export default {
     }
 
       return {
-      drafts, stats, gaps, verifyQueue, conflictsList, groundings, kgStatsText, contrib,
+      drafts, stats, gaps, verifyQueue, conflictsList, groundings, kgStatsText, contrib, diffs,
       inspecting, verifying, importing, exporting, fileInput, expanded, previews,
       showDialog, drafting, draftTopic, draftMaterial, draftPreview, draftError, deepMode,
       refresh, openDraftDialog, closeDialog, startDraft, cancelDraft,
@@ -561,9 +577,19 @@ button:disabled { opacity: 0.55; cursor: default; }
 }
 .cand-meta { font-size: 12px; color: var(--fk-text-secondary); margin-top: 4px; }
 .cand-preview pre {
-  margin: 8px 0 0; padding: 10px; font-size: 12px; white-space: pre-wrap;
-  background: var(--fk-surface-muted); border: 1px solid var(--fk-border); border-radius: 8px;
-  color: var(--fk-text-regular); max-height: 220px; overflow: auto;
+    margin: 8px 0 0; padding: 10px; font-size: 12px; white-space: pre-wrap;
+    background: var(--fk-surface-muted); border: 1px solid var(--fk-border); border-radius: 8px;
+    color: var(--fk-text-regular); max-height: 220px; overflow: auto;
+}
+.diff-view { margin-top: 8px; }
+.diff-head { font-size: 12px; color: var(--fk-text-secondary); margin-bottom: 4px; }
+.diff-legend i { font-style: normal; margin-left: 10px; font-size: 11px; }
+.dl-add { color: var(--fk-success); }
+.dl-del { color: var(--fk-danger); text-decoration: line-through; opacity: 0.8; }
+.diff-body {
+    margin: 0; padding: 10px; font-size: 12px;
+    background: var(--fk-surface-muted); border: 1px solid var(--fk-border); border-radius: 8px;
+    max-height: 300px; overflow: auto; white-space: pre-wrap;
 }
 .cand-actions { display: flex; gap: 6px; flex-shrink: 0; align-items: center; }
 

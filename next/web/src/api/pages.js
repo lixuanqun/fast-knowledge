@@ -35,6 +35,12 @@ export async function savePage(pageId, title, contentMd, baseUpdatedAt = null) {
     return { ok: resp.ok, conflict: false };
 }
 
+/** M2-F:AI 原始快照 vs 当前内容(审核台 diff 视图) */
+export async function getAiDraft(pageId) {
+    const resp = await fetch(`/api/pages/${encodeURIComponent(pageId)}/ai-draft`, { headers: authHeaders() });
+    return resp.ok ? await resp.json() : null;
+}
+
 /** M2-D 段落锁 */
 export async function acquireLock(pageId, lockKey) {
     const resp = await fetch(`/api/pages/${encodeURIComponent(pageId)}/lock`, {
