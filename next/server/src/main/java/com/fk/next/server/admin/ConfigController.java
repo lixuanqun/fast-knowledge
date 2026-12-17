@@ -60,6 +60,10 @@ public class ConfigController {
         out.put("quotaMonthlyTokens", config.get("quota.monthly-tokens"));
         out.put("imEnabled", "true".equalsIgnoreCase(config.get("im.enabled")));
         out.put("contextMaxTurns", config.get("context.max-turns").isEmpty() ? "12" : config.get("context.max-turns"));
+        out.put("vlmBaseUrl", config.get("vlm.base-url"));
+        out.put("vlmApiKeyMasked", ConfigService.mask(config.get("vlm.api-key")));
+        out.put("vlmApiKeySet", !config.get("vlm.api-key").isEmpty());
+        out.put("vlmModel", config.get("vlm.model").isEmpty() ? "qwen-vl-max" : config.get("vlm.model"));
         return out;
     }
 
@@ -82,6 +86,9 @@ public class ConfigController {
         mapIfPresent(body, "quotaMonthlyTokens", "quota.monthly-tokens", updates);
         mapIfPresent(body, "imEnabled", "im.enabled", updates);
         mapIfPresent(body, "contextMaxTurns", "context.max-turns", updates);
+        mapIfPresent(body, "vlmBaseUrl", "vlm.base-url", updates);
+        mapIfPresent(body, "vlmApiKey", "vlm.api-key", updates);
+        mapIfPresent(body, "vlmModel", "vlm.model", updates);
         try {
             config.save(updates);
         } catch (IllegalArgumentException e) {

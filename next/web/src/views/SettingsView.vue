@@ -14,6 +14,10 @@
         <label>Embedding API Key<input v-model="form.embedApiKey" type="password"
                :placeholder="cfg.embedApiKeySet ? '已配置(' + cfg.embedApiKeyMasked + '),留空不变' : '未配置'" /></label>
         <label>Embedding 模型<input v-model="form.embedModel" placeholder="text-embedding-v3" /></label>
+        <label>VLM Base URL(扫描件路由)<input v-model="form.vlmBaseUrl" placeholder="留空=扫描件导入报错" /></label>
+        <label>VLM API Key<input v-model="form.vlmApiKey" type="password"
+               :placeholder="cfg.vlmApiKeySet ? '已配置(' + cfg.vlmApiKeyMasked + '),留空不变' : '未配置'" /></label>
+        <label>VLM 模型<input v-model="form.vlmModel" placeholder="qwen-vl-max" /></label>
         <label class="chk">
           <input type="checkbox" v-model="form.externalAllowed" />
           允许外连大模型(关闭后仅内网/回环地址可保存与测试,2.x 不出域基因)
@@ -106,7 +110,7 @@ export default {
     const cfg = ref(null);
     const users = ref([]);
     const usage = ref(null);
-    const form = reactive({ llmBaseUrl: '', llmApiKey: '', llmModel: '', embedBaseUrl: '', embedApiKey: '', embedModel: '', externalAllowed: true, mcpClientEnabled: false, mcpClientUrl: '', rerankProvider: 'none', llmPriceIn: '', llmPriceOut: '', quotaMonthlyTokens: '' });
+    const form = reactive({ llmBaseUrl: '', llmApiKey: '', llmModel: '', embedBaseUrl: '', embedApiKey: '', embedModel: '', externalAllowed: true, mcpClientEnabled: false, mcpClientUrl: '', rerankProvider: 'none', llmPriceIn: '', llmPriceOut: '', quotaMonthlyTokens: '', vlmBaseUrl: '', vlmApiKey: '', vlmModel: '' });
     const nu = reactive({ username: '', password: '', role: 'USER' });
     const saving = ref(false);
     const testing = ref(false);
@@ -129,6 +133,8 @@ export default {
         form.llmPriceIn = c.llmPriceIn || '';
         form.llmPriceOut = c.llmPriceOut || '';
         form.quotaMonthlyTokens = c.quotaMonthlyTokens || '';
+        form.vlmBaseUrl = c.vlmBaseUrl || '';
+        form.vlmModel = c.vlmModel || '';
       }
       users.value = await admin.listUsers();
       usage.value = await admin.getLlmUsage(30);
@@ -147,7 +153,9 @@ export default {
           rerankProvider: form.rerankProvider,
           llmPriceIn: form.llmPriceIn, llmPriceOut: form.llmPriceOut,
           quotaMonthlyTokens: form.quotaMonthlyTokens,
+          vlmBaseUrl: form.vlmBaseUrl, vlmModel: form.vlmModel,
         };
+        if (form.vlmApiKey) payload.vlmApiKey = form.vlmApiKey;
         if (form.llmApiKey) payload.llmApiKey = form.llmApiKey;
         if (form.embedApiKey) payload.embedApiKey = form.embedApiKey;
         const r = await admin.saveConfig(payload);

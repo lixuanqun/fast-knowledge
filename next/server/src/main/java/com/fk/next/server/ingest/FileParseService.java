@@ -23,7 +23,13 @@ public class FileParseService {
     public static final Set<String> SUPPORTED = Set.of("txt", "md", "html", "htm", "pdf");
     private static final int MAX_CHARS = 200_000; // 解析产物上限(同 2.x 预览截断纪律)
 
-    /** @return 解析文本;不支持/无文本层抛 IllegalArgumentException */
+    private final VlmParseService vlm;
+
+    public FileParseService(VlmParseService vlm) {
+        this.vlm = vlm;
+    }
+
+    /** @return 解析文本;不支持/无文本层且 VLM 未配置抛 IllegalArgumentException */
     public String parse(String name, byte[] bytes) throws IOException {
         String ext = ext(name);
         if (!SUPPORTED.contains(ext)) {
@@ -35,9 +41,17 @@ public class FileParseService {
             case "pdf" -> parsePdf(bytes);
             default -> throw new IllegalArgumentException("unsupported: " + ext);
         };
+        // M1 多模态:PDF 无文本层 → VLM 双级路由(扫描件)
+        if ("pdf".equals(ext) && vlm.needsVlm(text)) {
+            try {
+                text = vlm.parseScannedPdf(bytes);
+            } catch (Exception e) {
+                throw new IllegalArgumentException(e.getMessage());
+            }
+        }
         text = text.replace('\u0000', ' ').strip();
         if (text.isEmpty()) {
-            throw new IllegalArgumentException("解析结果为空(扫描件/纯图片 PDF 需 VLM 路由,M1 接入)");
+            throw new IllegalArgumentException("解析结果为空(扫描件需 VLM 路由:管理界面配置 vlm.*)");
         }
         return text.length() > MAX_CHARS ? text.substring(0, MAX_CHARS) : text;
     }
