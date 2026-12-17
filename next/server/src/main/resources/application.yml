@@ -39,6 +39,7 @@ agentscope:
     stream: true
   agui:
     path-prefix: /agui
+    default-agent-id: kb-assistant   # M2-G:/agui/run 缺省解析到产品 agent
 
 # M1-D 块级混合检索的向量路（OpenAI 兼容 /embeddings；留空=关闭，检索降级纯关键词，纯内网可运行承诺不破）
 fk:

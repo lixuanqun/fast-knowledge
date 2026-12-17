@@ -59,6 +59,7 @@ public class ConfigController {
         out.put("llmPriceOut", config.get("llm.price-out"));
         out.put("quotaMonthlyTokens", config.get("quota.monthly-tokens"));
         out.put("imEnabled", "true".equalsIgnoreCase(config.get("im.enabled")));
+        out.put("contextMaxTurns", config.get("context.max-turns").isEmpty() ? "12" : config.get("context.max-turns"));
         return out;
     }
 
@@ -80,6 +81,7 @@ public class ConfigController {
         mapIfPresent(body, "llmPriceOut", "llm.price-out", updates);
         mapIfPresent(body, "quotaMonthlyTokens", "quota.monthly-tokens", updates);
         mapIfPresent(body, "imEnabled", "im.enabled", updates);
+        mapIfPresent(body, "contextMaxTurns", "context.max-turns", updates);
         try {
             config.save(updates);
         } catch (IllegalArgumentException e) {

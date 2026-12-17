@@ -235,6 +235,17 @@ CREATE TABLE IF NOT EXISTS fk_llm_trace (
 
 CREATE INDEX IF NOT EXISTS idx_trace_scene_time ON fk_llm_trace (scene, created_at);
 
+-- M2-G F2 上下文压缩:会话摘要轮转(产品语义状态自有表=C2;AgentStateStore 仅恢复优化层)
+CREATE TABLE IF NOT EXISTS fk_session_summary (
+    id         BIGINT       NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    session_id VARCHAR(64)  NOT NULL,
+    gen        INT          NOT NULL,          -- 轮转代数;框架 sessionId = base# g{gen}
+    summary    VARCHAR(2000) NOT NULL,
+    created_at TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_summary_session ON fk_session_summary (session_id, gen);
+
 -- M2-C 贡献激励与站内通知
 ALTER TABLE fk_page ADD COLUMN IF NOT EXISTS created_by VARCHAR(64) NULL;
 

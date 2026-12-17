@@ -33,6 +33,7 @@ public class QaController {
     private final com.fk.next.server.space.SessionSpaceRegistry sessionSpaces;
     private final com.fk.next.server.search.SemanticCache semanticCache;
     private final com.fk.next.server.admin.LlmTraceService llmTrace;
+    private final com.fk.next.server.qa.SessionCompressor compressor;
 
     /** 进行中的问答（sessionId → question），run_finished 时落库 */
     private final Map<String, String> inFlight = new ConcurrentHashMap<>();
@@ -40,12 +41,14 @@ public class QaController {
     public QaController(AgentPort agentPort, QaSessionRepository history,
                         com.fk.next.server.space.SessionSpaceRegistry sessionSpaces,
                         com.fk.next.server.search.SemanticCache semanticCache,
-                        com.fk.next.server.admin.LlmTraceService llmTrace) {
+                        com.fk.next.server.admin.LlmTraceService llmTrace,
+                        com.fk.next.server.qa.SessionCompressor compressor) {
         this.agentPort = agentPort;
         this.history = history;
         this.sessionSpaces = sessionSpaces;
         this.semanticCache = semanticCache;
         this.llmTrace = llmTrace;
+        this.compressor = compressor;
     }
 
     @PostMapping(value = "/ask", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
@@ -73,10 +76,14 @@ public class QaController {
         }
         long t0 = System.currentTimeMillis();
 
+        // M2-G F2 上下文压缩:超轮次阈值则摘要轮转,框架会话 id 换代,摘要前缀注入
+        com.fk.next.server.qa.SessionCompressor.SessionRef ref = compressor.resolve(sessionId, question);
+        String agentQuestion = ref.contextPrefix() + question;
+
         Sinks.Many<String> sink = Sinks.many().unicast().onBackpressureBuffer();
         StringBuilder answer = new StringBuilder();
         StringBuilder refs = new StringBuilder();
-        AgentPort.RunHandle handle = agentPort.ask(sessionId, question, event -> {
+        AgentPort.RunHandle handle = agentPort.ask(ref.frameworkSessionId(), agentQuestion, event -> {
             String payload = render(event);
             if (payload != null) {
                 sink.tryEmitNext(payload);
@@ -119,7 +126,8 @@ public class QaController {
 
     @GetMapping("/session/{sessionId}")
     public Map<String, Object> session(@PathVariable String sessionId) {
-        return Map.of("sessionId", sessionId, "hasState", agentPort.hasSessionState(sessionId));
+        return Map.of("sessionId", sessionId,
+                "hasState", agentPort.hasSessionState(compressor.effectiveSessionId(sessionId)));
     }
 
     /** 事件 → SSE 行（协议提取至 SseProtocol，问答/起草两流复用） */
