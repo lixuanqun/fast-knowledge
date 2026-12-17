@@ -44,6 +44,16 @@ export async function getContrib() {
     return resp.ok ? await resp.json() : [];
 }
 
+/** M3 连接器:手动触发目录同步 + 状态 */
+export async function syncConnector() {
+    const resp = await fetch('/api/connectors/sync', { method: 'POST', headers: authHeaders() });
+    return { ok: resp.ok, status: resp.status, body: resp.ok ? await resp.json() : null };
+}
+export async function connectorStatus() {
+    const resp = await fetch('/api/connectors/status', { headers: authHeaders() });
+    return resp.ok ? await resp.json() : [];
+}
+
 /** MCP client 连通性测试:列远端工具(M1-J) */
 export async function testMcp() {
     const resp = await fetch('/api/mcp/client/tools', { headers: authHeaders() });

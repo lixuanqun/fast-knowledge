@@ -64,6 +64,10 @@ public class ConfigController {
         out.put("vlmApiKeyMasked", ConfigService.mask(config.get("vlm.api-key")));
         out.put("vlmApiKeySet", !config.get("vlm.api-key").isEmpty());
         out.put("vlmModel", config.get("vlm.model").isEmpty() ? "qwen-vl-max" : config.get("vlm.model"));
+        out.put("connectorEnabled", "true".equalsIgnoreCase(config.get("connector.enabled")));
+        out.put("connectorDir", config.get("connector.dir"));
+        out.put("connectorInterval", config.get("connector.interval-minutes").isEmpty()
+                ? "30" : config.get("connector.interval-minutes"));
         return out;
     }
 
@@ -95,6 +99,9 @@ public class ConfigController {
         mapIfPresent(body, "wecomCorpId", "wecom.corp-id", updates);
         mapIfPresent(body, "dingtalkEnabled", "dingtalk.enabled", updates);
         mapIfPresent(body, "dingtalkSecret", "dingtalk.app-secret", updates);
+        mapIfPresent(body, "connectorEnabled", "connector.enabled", updates);
+        mapIfPresent(body, "connectorDir", "connector.dir", updates);
+        mapIfPresent(body, "connectorInterval", "connector.interval-minutes", updates);
         try {
             config.save(updates);
         } catch (IllegalArgumentException e) {

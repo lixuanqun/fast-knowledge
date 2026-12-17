@@ -246,6 +246,17 @@ CREATE TABLE IF NOT EXISTS fk_session_summary (
 
 CREATE INDEX IF NOT EXISTS idx_summary_session ON fk_session_summary (session_id, gen);
 
+-- M3 连接器:OA/网盘挂载目录同步状态(相对路径为键,size+mtime 变更检测)
+CREATE TABLE IF NOT EXISTS fk_connector_sync (
+    rel_path   VARCHAR(512) NOT NULL PRIMARY KEY,
+    size_bytes BIGINT       NOT NULL,
+    mtime      BIGINT       NOT NULL,
+    page_id    VARCHAR(64)  NULL,
+    status     VARCHAR(16)  NOT NULL DEFAULT 'SYNCED',   -- SYNCED/FAILED
+    error      VARCHAR(512) NULL,
+    updated_at TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
 -- M2-C 贡献激励与站内通知
 ALTER TABLE fk_page ADD COLUMN IF NOT EXISTS created_by VARCHAR(64) NULL;
 

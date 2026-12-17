@@ -65,6 +65,20 @@
       </div>
     </section>
 
+    <!-- 连接器(M3):OA/网盘挂载目录同步 -->
+    <section class="card">
+      <h3>目录同步连接器 <span class="hint">(OA/网盘挂载目录 → 解析 → AI 起草候选)</span></h3>
+      <div class="grid">
+        <label class="chk"><input type="checkbox" v-model="form.connectorEnabled" /> 启用定时同步</label>
+        <label>同步目录(服务器路径)<input v-model="form.connectorDir" placeholder="/mnt/oa-export" /></label>
+        <label>同步间隔(分钟)<input v-model="form.connectorInterval" placeholder="30" /></label>
+      </div>
+      <div class="row">
+        <button @click="syncNow" :disabled="syncing">{{ syncing ? '同步中…' : '🔄 立即同步目录' }}</button>
+        <span class="test-result" :class="testOk ? 'ok' : 'bad'" v-if="syncMsg">{{ syncMsg }}</span>
+      </div>
+    </section>
+
     <!-- 用户管理(M0 表:登录+用户管理) -->
     <section class="card">
       <h3>用户管理</h3>
@@ -110,7 +124,9 @@ export default {
     const cfg = ref(null);
     const users = ref([]);
     const usage = ref(null);
-    const form = reactive({ llmBaseUrl: '', llmApiKey: '', llmModel: '', embedBaseUrl: '', embedApiKey: '', embedModel: '', externalAllowed: true, mcpClientEnabled: false, mcpClientUrl: '', rerankProvider: 'none', llmPriceIn: '', llmPriceOut: '', quotaMonthlyTokens: '', vlmBaseUrl: '', vlmApiKey: '', vlmModel: '' });
+    const form = reactive({ llmBaseUrl: '', llmApiKey: '', llmModel: '', embedBaseUrl: '', embedApiKey: '', embedModel: '', externalAllowed: true, mcpClientEnabled: false, mcpClientUrl: '', rerankProvider: 'none', llmPriceIn: '', llmPriceOut: '', quotaMonthlyTokens: '', vlmBaseUrl: '', vlmApiKey: '', vlmModel: '', connectorEnabled: false, connectorDir: '', connectorInterval: '30' });
+    const syncing = ref(false);
+    const syncMsg = ref('');
     const nu = reactive({ username: '', password: '', role: 'USER' });
     const saving = ref(false);
     const testing = ref(false);
@@ -135,6 +151,9 @@ export default {
         form.quotaMonthlyTokens = c.quotaMonthlyTokens || '';
         form.vlmBaseUrl = c.vlmBaseUrl || '';
         form.vlmModel = c.vlmModel || '';
+        form.connectorEnabled = !!c.connectorEnabled;
+        form.connectorDir = c.connectorDir || '';
+        form.connectorInterval = c.connectorInterval || '30';
       }
       users.value = await admin.listUsers();
       usage.value = await admin.getLlmUsage(30);
@@ -154,6 +173,9 @@ export default {
           llmPriceIn: form.llmPriceIn, llmPriceOut: form.llmPriceOut,
           quotaMonthlyTokens: form.quotaMonthlyTokens,
           vlmBaseUrl: form.vlmBaseUrl, vlmModel: form.vlmModel,
+          connectorEnabled: String(form.connectorEnabled),
+          connectorDir: form.connectorDir,
+          connectorInterval: form.connectorInterval,
         };
         if (form.vlmApiKey) payload.vlmApiKey = form.vlmApiKey;
         if (form.llmApiKey) payload.llmApiKey = form.llmApiKey;
@@ -196,6 +218,17 @@ export default {
       } finally { testing.value = false; }
     }
 
+    async function syncNow() {
+      syncing.value = true;
+      syncMsg.value = '';
+      try {
+        const r = await admin.syncConnector();
+        syncMsg.value = r.ok ? `同步完成:新建草稿 ${r.body.drafted} 篇` : '同步失败(HTTP ' + r.status + ')';
+      } finally {
+        syncing.value = false;
+      }
+    }
+
     async function createUser() {
       const r = await admin.createUser({ username: nu.username.trim(), password: nu.password, role: nu.role });
       if (!r.ok) { alert('创建失败(HTTP ' + r.status + ')'); return; }
@@ -221,8 +254,8 @@ export default {
       alert(r.ok ? '已重置' : '重置失败(HTTP ' + r.status + ')');
     }
 
-    return { cfg, users, usage, form, nu, saving, testing, testMsg, testOk,
-             save, testLlmClick, testEmbedClick, testMcpClick, createUser, changeRole, changeStatus, resetPwd };
+    return { cfg, users, usage, form, nu, saving, testing, testMsg, testOk, syncing, syncMsg,
+             save, testLlmClick, testEmbedClick, testMcpClick, syncNow, createUser, changeRole, changeStatus, resetPwd };
   },
 };
 </script>

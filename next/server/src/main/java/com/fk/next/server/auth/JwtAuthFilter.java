@@ -76,7 +76,8 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             request.setAttribute("username", jwt.getClaim("username").asString());
             request.setAttribute("role", jwt.getClaim("role").asString());
             chain.doFilter(request, response);
-        } catch (Exception e) {
+        } catch (com.auth0.jwt.exceptions.JWTVerificationException e) {
+            // 只捕 JWT 校验异常:下游业务异常必须透传(曾被宽 catch 误报 401,连接器排查实锤)
             unauthorized(response, "凭证无效或已过期");
         }
     }

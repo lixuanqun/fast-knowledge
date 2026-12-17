@@ -21,10 +21,10 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
 /**
- * 连接器导入(M3-A):zip/markdown 批量导入 → DRAFT 页(人审核转正)。
- * 覆盖:Kive 导出包回灌(pages/*.md)、Confluence/语雀迁移产物(markdown 批量导出包)、
- * 2.x 存量升级通道的前置形态(2.x 导出 markdown 包);OA/网盘目录同步留 M3 后续(需企业凭证)。
- * 标题取 md 首个一级标题,缺省用文件名。
+ * 连接器导入(M3):zip/markdown 批量导入 → DRAFT 页(人审核转正)。
+ * 格式感知覆盖迁移场景:Kive 导出包回灌(pages/*.md)、**Confluence 空间 HTML 导出包**、
+ * **语雀知识库 Markdown 导出包**(两者为各自官方导出形态);标题取 md 首 H1 / html title 或 h1。
+ * OA/网盘目录同步见 ConnectorSyncService(定时扫目录)。
  */
 @RestController
 @RequestMapping("/api/import")
@@ -35,10 +35,12 @@ public class ZipImportController {
 
     private final PageRepository pages;
     private final SpaceService spaces;
+    private final FileParseService parser;
 
-    public ZipImportController(PageRepository pages, SpaceService spaces) {
+    public ZipImportController(PageRepository pages, SpaceService spaces, FileParseService parser) {
         this.pages = pages;
         this.spaces = spaces;
+        this.parser = parser;
     }
 
     @PostMapping("/zip")
@@ -53,10 +55,21 @@ public class ZipImportController {
             ZipEntry e;
             int count = 0;
             while ((e = zin.getNextEntry()) != null) {
-                if (e.isDirectory() || !e.getName().toLowerCase().endsWith(".md")) continue;
+                String lower = e.getName().toLowerCase();
+                boolean isMd = lower.endsWith(".md");
+                boolean isHtml = lower.endsWith(".html") || lower.endsWith(".htm");
+                if (e.isDirectory() || (!isMd && !isHtml)) continue;
                 if (count++ >= MAX_ENTRIES) break;
-                String md = readEntry(zin);
-                String title = titleOf(md, e.getName());
+                String raw = readEntry(zin);
+                String md;
+                String title;
+                if (isHtml) {
+                    title = htmlTitle(raw, e.getName());
+                    md = parser.parse(e.getName(), raw.getBytes(StandardCharsets.UTF_8));
+                } else {
+                    md = raw;
+                    title = mdTitle(raw, e.getName());
+                }
                 pages.createAiDraft(spaceId, title, md, md, "连接器导入: " + e.getName());
                 created.add(title);
             }
@@ -64,7 +77,7 @@ public class ZipImportController {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "zip 解析失败: " + ex.getMessage());
         }
         if (created.isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "zip 内无 .md 文件");
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "zip 内无 .md/.html 文件");
         }
         return Map.of("imported", created.size(), "titles", created);
     }
@@ -77,16 +90,40 @@ public class ZipImportController {
         return bos.toString(StandardCharsets.UTF_8);
     }
 
-    private String titleOf(String md, String entryName) {
+    private String mdTitle(String md, String entryName) {
         for (String line : md.split("\n")) {
             String t = line.strip();
             if (t.startsWith("# ")) {
                 String title = t.substring(2).strip();
-                if (!title.isEmpty()) return title.length() > 200 ? title.substring(0, 200) : title;
+                if (!title.isEmpty()) return cap(title);
             }
         }
-        String name = entryName.contains("/") ? entryName.substring(entryName.lastIndexOf('/') + 1) : entryName;
-        name = name.replaceAll("(?i)\\.md$", "");
-        return name.isEmpty() ? "imported" : (name.length() > 200 ? name.substring(0, 200) : name);
+        return cap(baseName(entryName).replaceAll("(?i)\\.md$", ""));
+    }
+
+    /** Confluence 导出 html:优先 title 标签,退化首个 h1,再退化文件名 */
+    private String htmlTitle(String html, String entryName) {
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("(?is)<title[^>]*>(.*?)</title>").matcher(html);
+        if (m.find()) {
+            String t = m.group(1).strip();
+            if (!t.isEmpty()) return cap(t);
+        }
+        m = java.util.regex.Pattern.compile("(?is)<h1[^>]*>(.*?)</h1>").matcher(html);
+        if (m.find()) {
+            String t = m.group(1).replaceAll("(?s)<[^>]+>", "").strip();
+            if (!t.isEmpty()) return cap(t);
+        }
+        return cap(baseName(entryName).replaceAll("(?i)\\.html?$", ""));
+    }
+
+    private String baseName(String path) {
+        return path.contains("/") ? path.substring(path.lastIndexOf('/') + 1) : path;
+    }
+
+    private String cap(String s) {
+        s = s.strip();
+        if (s.isEmpty()) return "imported";
+        return s.length() > 200 ? s.substring(0, 200) : s;
     }
 }
