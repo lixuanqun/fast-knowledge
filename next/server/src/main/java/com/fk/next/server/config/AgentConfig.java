@@ -67,14 +67,28 @@ public class AgentConfig {
                 .build();
     }
 
+    /** 质检模板 agent（M2-A）：无工具纯判定，sysPrompt 要求严格 JSON 输出 */
+    @Bean
+    public ReActAgent verifyAgentTemplate(Model model) {
+        return ReActAgent.builder()
+                .name("page-verifier")
+                .sysPrompt(com.fk.next.server.verify.VerifyPrompts.VERIFY_SYSTEM)
+                .model(model)
+                .toolkit(new Toolkit())
+                .maxIters(3)
+                .build();
+    }
+
     @Bean
     public AgentSessionManager agentSessionManager(ReActAgent agentTemplate,
                                                    ReActAgent draftAgentTemplate,
+                                                   ReActAgent verifyAgentTemplate,
                                                    AgentStateStore stateStore) {
         return new AgentSessionManager(
                 java.util.Map.of(
                         "kb-assistant", new AgentSessionManager.Spec(agentTemplate, 10),
-                        "page-drafter", new AgentSessionManager.Spec(draftAgentTemplate, 3)),
+                        "page-drafter", new AgentSessionManager.Spec(draftAgentTemplate, 3),
+                        "page-verifier", new AgentSessionManager.Spec(verifyAgentTemplate, 3)),
                 "kb-assistant", stateStore);
     }
 

@@ -7,6 +7,7 @@ import com.fk.next.server.page.PageRepository;
 import com.fk.next.server.qa.QaSessionRepository;
 import com.fk.next.server.review.ReviewController;
 import com.fk.next.server.review.ReviewLogRepository;
+import com.fk.next.server.verify.VerifyLogRepository;
 import org.springframework.http.HttpHeaders;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -51,16 +52,19 @@ public class ExportController {
     private final GapRepository gaps;
     private final QaSessionRepository qaSessions;
     private final ReviewController review;
+    private final VerifyLogRepository verifyLog;
     private final ObjectMapper json = new ObjectMapper();
 
     public ExportController(PageRepository pages, FileRepository files, ReviewLogRepository reviewLog,
-                            GapRepository gaps, QaSessionRepository qaSessions, ReviewController review) {
+                            GapRepository gaps, QaSessionRepository qaSessions, ReviewController review,
+                            VerifyLogRepository verifyLog) {
         this.pages = pages;
         this.files = files;
         this.reviewLog = reviewLog;
         this.gaps = gaps;
         this.qaSessions = qaSessions;
         this.review = review;
+        this.verifyLog = verifyLog;
     }
 
     @GetMapping("/all.zip")
@@ -75,10 +79,11 @@ public class ExportController {
         List<Map<String, Object>> reviewRows = reviewLog.listAll();
         List<GapRepository.Gap> gapList = gaps.listAll(100_000);
         List<Map<String, Object>> qaRows = qaSessions.listAll(100_000);
+        List<Map<String, Object>> verifyRows = verifyLog.listAll();
 
         try (ZipOutputStream zip = new ZipOutputStream(response.getOutputStream(), StandardCharsets.UTF_8)) {
             putText(zip, "manifest.json", json.writerWithDefaultPrettyPrinter()
-                    .writeValueAsString(manifest(pageList, fileList, reviewRows, gapList, qaRows)));
+                    .writeValueAsString(manifest(pageList, fileList, reviewRows, gapList, qaRows, verifyRows)));
             for (PageRepository.Page p : pageList) {
                 putText(zip, "pages/" + p.id() + "-" + slug(p.title()) + ".md",
                         p.contentMd() == null ? "" : p.contentMd());
@@ -94,6 +99,8 @@ public class ExportController {
                     new String[]{"id", "query", "occurrences", "status", "draft_page_id", "updated_at"}));
             putText(zip, "logs/qa_sessions.csv", csv(qaRows,
                     new String[]{"id", "session_id", "question", "answer", "created_at"}));
+            putText(zip, "logs/verify_log.csv", csv(verifyRows,
+                    new String[]{"id", "page_id", "verdict", "confidence", "reasons", "auto_action", "created_at"}));
             putText(zip, "stats.json", json.writerWithDefaultPrettyPrinter()
                     .writeValueAsString(review.stats(spaceId)));
         }
@@ -101,7 +108,7 @@ public class ExportController {
 
     private Map<String, Object> manifest(List<PageRepository.Page> pageList, List<Map<String, Object>> fileList,
                                          List<Map<String, Object>> reviewRows, List<GapRepository.Gap> gapList,
-                                         List<Map<String, Object>> qaRows) {
+                                         List<Map<String, Object>> qaRows, List<Map<String, Object>> verifyRows) {
         List<Map<String, Object>> pageIndex = new ArrayList<>();
         for (PageRepository.Page p : pageList) {
             Map<String, Object> m = new LinkedHashMap<>();
@@ -111,6 +118,10 @@ public class ExportController {
             m.put("version", p.version());
             m.put("aiGenerated", p.aiGenerated());
             m.put("sourceSummary", p.sourceSummary());
+            m.put("verifiedBy", p.verifiedBy());
+            m.put("verifiedAt", p.verifiedAt() == null ? null : String.valueOf(p.verifiedAt()));
+            m.put("verifyDueAt", p.verifyDueAt() == null ? null : String.valueOf(p.verifyDueAt()));
+            m.put("verifyBadge", p.verifyBadge());
             m.put("createdAt", String.valueOf(p.createdAt()));
             m.put("updatedAt", String.valueOf(p.updatedAt()));
             m.put("file", "pages/" + p.id() + "-" + slug(p.title()) + ".md");
@@ -125,7 +136,8 @@ public class ExportController {
                 "files", fileList.size(),
                 "reviewLog", reviewRows.size(),
                 "gaps", gapList.size(),
-                "qaSessions", qaRows.size()));
+                "qaSessions", qaRows.size(),
+                "verifyLog", verifyRows.size()));
         manifest.put("pages", pageIndex);
         return manifest;
     }

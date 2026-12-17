@@ -73,3 +73,30 @@ export async function ignoreGap(gapId) {
     const resp = await fetch(`/api/review/gaps/${gapId}/ignore`, { method: 'POST', headers: authHeaders() });
     return resp.ok;
 }
+
+/** 验证队列：已发布但未背书/背书过期 + 每页最新 AI 质检建议（M2-A） */
+export async function listVerifyQueue(spaceId = 'default') {
+    const resp = await fetch(`/api/review/verify-queue?spaceId=${encodeURIComponent(spaceId)}`, { headers: authHeaders() });
+    return resp.json();
+}
+
+/** 人工背书（默认 180 天有效期） */
+export async function verifyPage(pageId, days = 180) {
+    const resp = await fetch(`/api/pages/${encodeURIComponent(pageId)}/verify?days=${days}`, {
+        method: 'POST', headers: authHeaders(),
+    });
+    return { ok: resp.ok, status: resp.status };
+}
+
+export async function unverifyPage(pageId) {
+    const resp = await fetch(`/api/pages/${encodeURIComponent(pageId)}/unverify`, {
+        method: 'POST', headers: authHeaders(),
+    });
+    return { ok: resp.ok, status: resp.status };
+}
+
+/** 手动 AI 质检巡检（日常为每日定时） */
+export async function runVerifyInspect() {
+    const resp = await fetch('/api/review/verify-inspect', { method: 'POST', headers: authHeaders() });
+    return resp.ok ? await resp.json() : null;
+}

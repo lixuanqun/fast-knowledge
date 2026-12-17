@@ -35,13 +35,24 @@ public class PageRepository {
             rs.getInt("version"),
             rs.getInt("ai_generated") == 1,
             rs.getString("source_summary"),
+            rs.getString("verified_by"),
+            rs.getTimestamp("verified_at"),
+            rs.getTimestamp("verify_due_at"),
             rs.getTimestamp("created_at"),
             rs.getTimestamp("updated_at"));
 
     /** aiDraftMd 是大字段，不进常规读取；审核比对时经 findAiDraft 单取 */
     public record Page(String id, String spaceId, String title, String contentMd, String status,
                        int version, boolean aiGenerated, String sourceSummary,
-                       Timestamp createdAt, Timestamp updatedAt) {}
+                       String verifiedBy, Timestamp verifiedAt, Timestamp verifyDueAt,
+                       Timestamp createdAt, Timestamp updatedAt) {
+        /** 验证徽章态：未验证 / 已验证(有效期内) / 已过期 */
+        public String verifyBadge() {
+            if (verifiedAt == null) return "UNVERIFIED";
+            if (verifyDueAt != null && verifyDueAt.getTime() < System.currentTimeMillis()) return "EXPIRED";
+            return "VERIFIED";
+        }
+    }
 
     public PageRepository(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
@@ -129,6 +140,45 @@ public class PageRepository {
                 "SELECT COUNT(*) FROM fk_page WHERE space_id = ? AND ai_generated = 1",
                 Integer.class, spaceId);
         return n == null ? 0 : n;
+    }
+
+    /** 人工背书：记录 backer + 有效期（默认天数由调用方给） */
+    public int verify(String id, String actor, Timestamp dueAt) {
+        return jdbc.update("""
+                UPDATE fk_page SET verified_by = ?, verified_at = CURRENT_TIMESTAMP, verify_due_at = ?,
+                       updated_at = CURRENT_TIMESTAMP
+                WHERE id = ? AND status = ?""",
+                actor, dueAt, id, STATUS_PUBLISHED);
+    }
+
+    /** 撤销背书（AI 高置信质检或人工）：回到 UNVERIFIED 进验证队列 */
+    public int unverify(String id) {
+        return jdbc.update("""
+                UPDATE fk_page SET verified_by = NULL, verified_at = NULL, verify_due_at = NULL,
+                       updated_at = CURRENT_TIMESTAMP
+                WHERE id = ?""", id);
+    }
+
+    /** 验证队列：已发布但(未背书 或 背书过期) */
+    public List<Page> listVerifyQueue(String spaceId, int limit) {
+        return jdbc.query("""
+                SELECT * FROM fk_page WHERE space_id = ? AND status = ?
+                  AND (verified_at IS NULL OR verify_due_at < CURRENT_TIMESTAMP)
+                ORDER BY updated_at DESC LIMIT ?""",
+                MAPPER, spaceId, STATUS_PUBLISHED, limit);
+    }
+
+    /** 验证覆盖率（§8.1 质量护栏）：已发布页中背书有效期内的比例 */
+    public double verifyCoverage(String spaceId) {
+        Integer total = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM fk_page WHERE space_id = ? AND status = ?",
+                Integer.class, spaceId, STATUS_PUBLISHED);
+        if (total == null || total == 0) return 0.0;
+        Integer ok = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM fk_page WHERE space_id = ? AND status = ?"
+                        + " AND verified_at IS NOT NULL AND (verify_due_at IS NULL OR verify_due_at >= CURRENT_TIMESTAMP)",
+                Integer.class, spaceId, STATUS_PUBLISHED);
+        return (ok == null ? 0 : ok) * 100.0 / total;
     }
 
     private String newId() {

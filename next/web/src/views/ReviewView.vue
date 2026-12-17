@@ -39,6 +39,10 @@
         <div class="stat-num warn">{{ stats.openGaps ?? 0 }}</div>
         <div class="stat-label">待补缺口</div>
       </div>
+      <div class="stat-card">
+        <div class="stat-num ok">{{ stats.verifyCoverage ?? 0 }}%</div>
+        <div class="stat-label">验证覆盖率</div>
+      </div>
       <div class="stat-card accent">
         <div class="stat-num">{{ stats.adoptionRate }}%</div>
         <div class="stat-label">采纳率</div>
@@ -89,6 +93,33 @@
       </div>
     </div>
 
+    <!-- 验证与背书(M2-A):已发布但未背书/过期 + AI 质检建议;背书是人的动作 -->
+    <div class="gap-section" v-if="verifyQueue.length">
+      <div class="gap-head">
+        <h3>验证与背书<span class="gap-hint">(AI 每日自动质检并留痕;背书与裁决属于人)</span></h3>
+        <button @click="runVerifyInspection" :disabled="verifying">
+          {{ verifying ? '质检中…' : '🩺 立即质检' }}
+        </button>
+      </div>
+      <div class="verify-list">
+        <div class="verify-card" v-for="v in verifyQueue" :key="v.id">
+          <div class="verify-main">
+            <span class="badge" :class="v.badge">{{ v.badge === 'EXPIRED' ? '背书过期' : '未背书' }}</span>
+            <span class="verify-title">{{ v.title }}</span>
+            <div class="verify-ai" v-if="v.aiVerdict">
+              AI 质检:{{ v.aiVerdict === 'NEEDS_REVERIFY' ? '建议复核' : '未见异常' }}
+              (置信 {{ (v.aiConfidence * 100).toFixed(0) }}%)
+              <span v-if="v.aiReasons">— {{ v.aiReasons }}</span>
+            </div>
+            <div class="verify-ai muted" v-else>尚未 AI 质检(点右上「立即质检」)</div>
+          </div>
+          <div class="cand-actions">
+            <button class="btn-verify" @click="doVerify(v)">✓ 背书验证(180天)</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- 候选列表 -->
     <div class="cand-list" v-if="drafts.length">
       <div class="cand-card" v-for="d in drafts" :key="d.id">
@@ -119,7 +150,8 @@
 <script>
 import { ref, reactive, onMounted, onBeforeUnmount } from 'vue';
 import { useRouter } from 'vue-router';
-import { listPages, getPage, publishPage, rejectPage, getReviewStats, listGaps, runInspect, ignoreGap as apiIgnoreGap } from '../api/pages.js';
+import { listPages, getPage, publishPage, rejectPage, getReviewStats, listGaps, runInspect, ignoreGap as apiIgnoreGap,
+         listVerifyQueue, verifyPage, runVerifyInspect } from '../api/pages.js';
 import { draftStream } from '../api/drafts.js';
 import { importFile } from '../api/files.js';
 import { exportAllZip } from '../api/export.js';
@@ -131,7 +163,9 @@ export default {
     const drafts = ref([]);
     const stats = ref(null);
     const gaps = ref([]);
+    const verifyQueue = ref([]);
     const inspecting = ref(false);
+    const verifying = ref(false);
     const importing = ref(false);
     const exporting = ref(false);
     const fileInput = ref(null);
@@ -147,14 +181,16 @@ export default {
     let handle = null;
 
     async function refresh() {
-      const [list, st, gp] = await Promise.all([
+      const [list, st, gp, vq] = await Promise.all([
         listPages('default', 'DRAFT'),
         getReviewStats('default'),
         listGaps(20),
+        listVerifyQueue('default'),
       ]);
       drafts.value = list;
       stats.value = st;
       gaps.value = gp;
+      verifyQueue.value = vq;
     }
 
     onMounted(refresh);
@@ -250,7 +286,31 @@ export default {
     /** 导入文档(M1-B):上传 → 服务端解析 → AI 自动起草候选(同步,展示进行态) */
     function pickFile() {
       fileInput.value?.click();
-    }    /** 全量导出(M1-C 开放导出):ZIP 下载,政企投标"无锁定"卖点的功能面 */
+    }    /** 手动 AI 质检巡检(M2-A):对已发布页跑时效/完整性质检并留痕 */
+    async function runVerifyInspection() {
+      verifying.value = true;
+      try {
+        const r = await runVerifyInspect();
+        if (r && r.autoUnverified && r.autoUnverified.length) {
+          alert(`质检完成:高置信自动撤背书 ${r.autoUnverified.length} 篇(理由见验证区块),其余 ${r.checked.length} 篇留建议。`);
+        } else if (r) {
+          alert(`质检完成:${r.inspected} 篇已检,无高置信自动动作;建议见验证区块。`);
+        }
+      } finally {
+        verifying.value = false;
+        await refresh();
+      }
+    }
+
+    /** 人工背书(产品理念:背书永远属于人) */
+    async function doVerify(v) {
+      if (!window.confirm(`为「${v.title}」背书验证?\n背书后有效期 180 天,过期自动回验证队列。`)) return;
+      const r = await verifyPage(v.id, 180);
+      if (!r.ok) { alert('背书失败(HTTP ' + r.status + ')'); return; }
+      await refresh();
+    }
+
+    /** 全量导出(M1-C 开放导出):ZIP 下载,政企投标"无锁定"卖点的功能面 */
     async function doExport() {
       exporting.value = true;
       try {
@@ -283,11 +343,11 @@ export default {
     }
 
     return {
-      drafts, stats, gaps, inspecting, importing, exporting, fileInput, expanded, previews,
+      drafts, stats, gaps, verifyQueue, inspecting, verifying, importing, exporting, fileInput, expanded, previews,
       showDialog, drafting, draftTopic, draftMaterial, draftPreview, draftError,
       refresh, openDraftDialog, closeDialog, startDraft, cancelDraft,
       togglePreview, gotoEdit, doPublish, doReject, runInspection, ignoreGap,
-      pickFile, onFilePicked, doExport,
+      pickFile, onFilePicked, doExport, runVerifyInspection, doVerify,
     };
   },
 };
@@ -313,7 +373,7 @@ button:disabled { opacity: 0.55; cursor: default; }
 .btn-danger:hover:not(:disabled) { border-color: var(--fk-danger); color: var(--fk-danger); }
 .btn-mini { padding: 2px 10px; font-size: 12px; }
 
-.stats-row { display: grid; grid-template-columns: repeat(7, 1fr); gap: 10px; margin-bottom: 16px; }
+.stats-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(108px, 1fr)); gap: 10px; margin-bottom: 16px; }
 .stat-card {
   background: var(--fk-card-bg); border: 1px solid var(--fk-border);
   border-radius: var(--fk-card-radius); padding: 12px 8px; text-align: center;
@@ -342,6 +402,22 @@ button:disabled { opacity: 0.55; cursor: default; }
 .gap-q { color: var(--fk-text-regular); max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gap-n { color: var(--fk-warning); font-weight: 600; }
 .gap-chip .btn-mini { border-color: var(--fk-border); background: var(--fk-card-bg); }
+
+.verify-list { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.verify-card {
+  display: flex; justify-content: space-between; gap: 12px; align-items: center;
+  border: 1px solid var(--fk-border); border-radius: 8px; padding: 10px 12px;
+  background: var(--fk-surface-muted);
+}
+.verify-main { min-width: 0; }
+.verify-title { font-size: 14px; font-weight: 600; color: var(--fk-text-primary); }
+.verify-ai { font-size: 12px; color: var(--fk-warning); margin-top: 4px; }
+.verify-ai.muted { color: var(--fk-text-secondary); }
+.badge.UNVERIFIED { background: var(--fk-surface-muted); color: var(--fk-text-secondary); border: 1px solid var(--fk-border); }
+.badge.EXPIRED { background: var(--fk-warning-bg); color: var(--fk-warning); }
+.badge.VERIFIED { background: var(--fk-success-bg); color: var(--fk-success); }
+.btn-verify { background: var(--fk-success); border-color: var(--fk-success); color: #fff; }
+.btn-verify:hover:not(:disabled) { opacity: 0.88; color: #fff; }
 .cand-card {
   display: flex; justify-content: space-between; gap: 12px; align-items: flex-start;
   background: var(--fk-card-bg); border: 1px solid var(--fk-border);

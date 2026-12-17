@@ -15,6 +15,10 @@ CREATE TABLE IF NOT EXISTS fk_page (
     ai_generated   TINYINT      NOT NULL DEFAULT 0,
     ai_draft_md    MEDIUMTEXT   NULL,           -- AI 原始产出快照(溯源 + 转正时 edited 比对)
     source_summary VARCHAR(512) NULL,           -- 起草来源(主题/素材摘要)
+    -- M2-A 验证机制(差异化三件套之一;AI 自动质检为默认,人只做背书例外——Guru 转型教训)
+    verified_by    VARCHAR(64)  NULL,           -- 最近一次人工背书的 actor
+    verified_at    TIMESTAMP    NULL,
+    verify_due_at  TIMESTAMP    NULL,           -- 背书有效期;过期进验证队列
     created_at  TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at  TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
@@ -25,6 +29,9 @@ ALTER TABLE fk_page ADD COLUMN IF NOT EXISTS version        INT          NOT NUL
 ALTER TABLE fk_page ADD COLUMN IF NOT EXISTS ai_generated   TINYINT      NOT NULL DEFAULT 0;
 ALTER TABLE fk_page ADD COLUMN IF NOT EXISTS ai_draft_md    MEDIUMTEXT   NULL;
 ALTER TABLE fk_page ADD COLUMN IF NOT EXISTS source_summary VARCHAR(512) NULL;
+ALTER TABLE fk_page ADD COLUMN IF NOT EXISTS verified_by    VARCHAR(64) NULL;
+ALTER TABLE fk_page ADD COLUMN IF NOT EXISTS verified_at    TIMESTAMP NULL;
+ALTER TABLE fk_page ADD COLUMN IF NOT EXISTS verify_due_at  TIMESTAMP NULL;
 
 CREATE TABLE IF NOT EXISTS fk_qa_session (
     id          BIGINT       NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -81,6 +88,19 @@ CREATE TABLE IF NOT EXISTS fk_gap_query (
 );
 
 CREATE INDEX IF NOT EXISTS idx_gap_status ON fk_gap_query (status, occurrences);
+
+-- M2-A 验证质检日志(Guru Quality Log 形态:置信度+理由;AI 默认质检,人背书例外)
+CREATE TABLE IF NOT EXISTS fk_verify_log (
+    id         BIGINT        NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    page_id    VARCHAR(64)   NOT NULL,
+    verdict    VARCHAR(24)   NOT NULL,          -- OK / NEEDS_REVERIFY
+    confidence DOUBLE        NOT NULL DEFAULT 0,
+    reasons    VARCHAR(1000) NULL,
+    auto_action VARCHAR(24)  NULL,              -- AUTO_UNVERIFY(高置信自动动作) / NULL(仅建议)
+    created_at TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_verify_page ON fk_verify_log (page_id);
 
 -- M1-B 导入文档资产(自动采集路径第一来源:导入 → 解析 → AI 起草 → 人审核)
 -- parsed_text 留存解析产物(溯源 + 可重跑,2.x 解析产物存 OSS 的单机等价物)

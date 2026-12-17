@@ -5,6 +5,9 @@
       <div class="actions">
         <span class="badge" v-if="pageStatus === 'DRAFT'" :class="pageStatus">草稿 · AI 起草</span>
         <span class="badge" v-else-if="pageStatus">{{ pageStatus === 'PUBLISHED' ? '已发布 v' + pageVersion : pageStatus }}</span>
+        <span class="badge" v-if="pageStatus === 'PUBLISHED'" :class="verifyBadge">
+          {{ verifyBadge === 'VERIFIED' ? '已验证 · ' + dueText : verifyBadge === 'EXPIRED' ? '验证过期' : '未验证' }}
+        </span>
         <button @click="aiWrite" :disabled="streaming">✨ AI 流式写入</button>
         <button @click="abortStream" v-if="streaming">■ 中止</button>
         <button @click="save">💾 保存</button>
@@ -61,6 +64,8 @@ export default {
     const pageId = ref(route.query.page || DEMO_PAGE_ID);
     const pageStatus = ref('');
     const pageVersion = ref(1);
+    const verifyBadge = ref('UNVERIFIED');
+    const dueText = ref('');
     let crepe = null;
     let handle = null;
 
@@ -85,6 +90,14 @@ export default {
           initialMd = page.contentMd || '';
           pageStatus.value = page.status || 'PUBLISHED';
           pageVersion.value = page.version || 1;
+          // M2-A 验证徽章:未背书 / 有效期内 / 过期
+          if (page.verifiedAt) {
+            const due = page.verifyDueAt ? new Date(page.verifyDueAt) : null;
+            verifyBadge.value = due && due.getTime() < Date.now() ? 'EXPIRED' : 'VERIFIED';
+            dueText.value = page.verifyDueAt ? String(page.verifyDueAt).slice(0, 10) : '长期';
+          } else {
+            verifyBadge.value = 'UNVERIFIED';
+          }
         } else {
           docTitle.value = '未命名页面';
           const created = await createPage(docTitle.value, '');
@@ -168,7 +181,7 @@ export default {
       }
     }
 
-    return { editorEl, mdOut, status, streaming, docTitle, pageStatus, pageVersion,
+    return { editorEl, mdOut, status, streaming, docTitle, pageStatus, pageVersion, verifyBadge, dueText,
              aiWrite, abortStream, exportMd, save, publish };
   },
 };

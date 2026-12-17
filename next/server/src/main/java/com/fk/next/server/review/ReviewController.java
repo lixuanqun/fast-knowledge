@@ -102,6 +102,7 @@ public class ReviewController {
         out.put("rejected", rejected);
         out.put("pending", Math.max(drafts - adopted - rejected, 0));
         out.put("openGaps", gaps.countOpen());
+        out.put("verifyCoverage", Math.round(pages.verifyCoverage(spaceId) * 10) / 10.0); // §8.1 质量护栏
         out.put("adoptionRate", Math.round(adoptionRate * 1000) / 10.0); // 百分比,1 位小数
         return out;
     }
