@@ -51,3 +51,4 @@ next/scripts/data/
 # AI 工具本地状态
 .claude/
 .mimosa/
+next/server/*-req.json
