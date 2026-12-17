@@ -41,10 +41,7 @@ public class DraftService {
 
     /** 起草一个页面候选:SSE 流推进度,成功时补发 draft_saved 事件(含 pageId) */
     public Flux<String> draft(String topic, String material) {
-        String cleanTopic = topic == null ? "" : topic.strip();
-        if (cleanTopic.isEmpty()) {
-            throw new IllegalArgumentException("topic is required");
-        }
+        String cleanTopic = requireTopic(topic);
         String taskId = tasks.create(cleanTopic);
         tasks.markGenerating(taskId);
         String sessionId = "draft-" + taskId;
@@ -96,6 +93,40 @@ public class DraftService {
             }
         });
         return sink.asFlux();
+    }
+
+    /** 阻塞式起草(巡检/批处理用):runBlocking 取全文后短事务落库,返回草稿页 */
+    public PageRepository.Page draftBlocking(String topic, String material) {
+        String cleanTopic = requireTopic(topic);
+        String taskId = tasks.create(cleanTopic);
+        tasks.markGenerating(taskId);
+        try {
+            String md = agentPort.runBlocking("draft-" + taskId, DraftPrompts.user(cleanTopic, material));
+            if (md.isEmpty()) {
+                tasks.markFailed(taskId, "empty draft");
+                return null;
+            }
+            PageRepository.Page page = saveDraft(cleanTopic, md, sourceSummary(cleanTopic, material));
+            tasks.markDone(taskId, page.id());
+            return page;
+        } catch (Exception e) {
+            log.error("[draft {}] blocking run failed", taskId, e);
+            tasks.markFailed(taskId, String.valueOf(e.getMessage()));
+            return null;
+        }
+    }
+
+    /** 草稿落库(DRAFT + AI 快照),SSE 与阻塞两条路径共用 */
+    public PageRepository.Page saveDraft(String topic, String md, String sourceSummary) {
+        return pages.createAiDraft("default", titleOf(topic, md), md, md, sourceSummary);
+    }
+
+    private String requireTopic(String topic) {
+        String t = topic == null ? "" : topic.strip();
+        if (t.isEmpty()) {
+            throw new IllegalArgumentException("topic is required");
+        }
+        return t;
     }
 
     /** 标题:主题优先;主题过长时截断(页面标题列 255) */

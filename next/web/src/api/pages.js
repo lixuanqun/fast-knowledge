@@ -50,8 +50,26 @@ export async function rejectPage(pageId) {
     return { ok: resp.ok, status: resp.status };
 }
 
-/** 采纳率观测（战略指令 §4.2-2）：{aiDrafts, publishedAsIs, publishedEdited, rejected, pending, adoptionRate} */
+/** 采纳率观测（战略指令 §4.2-2）：{aiDrafts, publishedAsIs, publishedEdited, rejected, pending, openGaps, adoptionRate} */
 export async function getReviewStats(spaceId = 'default') {
     const resp = await fetch(`/api/review/stats?spaceId=${encodeURIComponent(spaceId)}`, { headers: authHeaders() });
     return resp.json();
+}
+
+/** OPEN 知识缺口列表（M1-A 感知层：检索零命中累积） */
+export async function listGaps(limit = 20) {
+    const resp = await fetch(`/api/review/gaps?limit=${limit}`, { headers: authHeaders() });
+    return resp.json();
+}
+
+/** 立即巡检：缺口 → AI 自动起草候选（§4.2-1 执行层；耗时取决于缺口数×LLM） */
+export async function runInspect() {
+    const resp = await fetch('/api/review/inspect', { method: 'POST', headers: authHeaders() });
+    return resp.ok ? await resp.json() : null;
+}
+
+/** 忽略缺口（不再自动起草） */
+export async function ignoreGap(gapId) {
+    const resp = await fetch(`/api/review/gaps/${gapId}/ignore`, { method: 'POST', headers: authHeaders() });
+    return resp.ok;
 }

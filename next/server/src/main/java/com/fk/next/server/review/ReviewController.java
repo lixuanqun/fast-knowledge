@@ -1,5 +1,7 @@
 package com.fk.next.server.review;
 
+import com.fk.next.server.gap.GapInspectionService;
+import com.fk.next.server.gap.GapRepository;
 import com.fk.next.server.page.PageRepository;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
@@ -11,6 +13,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
@@ -18,7 +21,9 @@ import java.util.Objects;
  * 审核转正(M0.5,搬 2.x WikiService publish/reject 语义,扩三态):
  *   POST /api/pages/{id}/publish  DRAFT → PUBLISHED(version+1),服务端比对 ai_draft_md 判定 AS_IS/EDITED
  *   POST /api/pages/{id}/reject   DRAFT → REJECTED(保留记录,进采纳率分母)
- *   GET  /api/review/stats        起草数/转正/驳回/采纳率(§4.2-2 观测)
+ *   GET  /api/review/stats        起草数/转正/驳回/采纳率/待处理缺口(§4.2-2 观测)
+ *   GET  /api/review/gaps         OPEN 缺口列表(M1-A 感知层)
+ *   POST /api/review/inspect      立即巡检:缺口 → AI 自动起草(§4.2-1 执行层)
  *
  * actor 取 JwtAuthFilter 落的 username attribute;鉴权由 /api/** filter 承担,
  * 角色门槛(仅 ADMIN 可审)留 M1 与权限模型一起做。
@@ -28,10 +33,15 @@ public class ReviewController {
 
     private final PageRepository pages;
     private final ReviewLogRepository reviewLog;
+    private final GapRepository gaps;
+    private final GapInspectionService inspection;
 
-    public ReviewController(PageRepository pages, ReviewLogRepository reviewLog) {
+    public ReviewController(PageRepository pages, ReviewLogRepository reviewLog,
+                            GapRepository gaps, GapInspectionService inspection) {
         this.pages = pages;
         this.reviewLog = reviewLog;
+        this.gaps = gaps;
+        this.inspection = inspection;
     }
 
     @PostMapping("/api/pages/{id}/publish")
@@ -91,8 +101,25 @@ public class ReviewController {
         out.put("publishedManual", manual);
         out.put("rejected", rejected);
         out.put("pending", Math.max(drafts - adopted - rejected, 0));
+        out.put("openGaps", gaps.countOpen());
         out.put("adoptionRate", Math.round(adoptionRate * 1000) / 10.0); // 百分比,1 位小数
         return out;
+    }
+
+    @GetMapping("/api/review/gaps")
+    public List<GapRepository.Gap> gaps(@RequestParam(defaultValue = "20") int limit) {
+        return gaps.listByStatus(GapRepository.STATUS_OPEN, Math.min(Math.max(limit, 1), 100));
+    }
+
+    @PostMapping("/api/review/inspect")
+    public GapInspectionService.InspectResult inspect() {
+        return inspection.inspect();
+    }
+
+    @PostMapping("/api/review/gaps/{id}/ignore")
+    public Map<String, Object> ignoreGap(@PathVariable long id) {
+        gaps.markIgnored(id);
+        return Map.of("ok", true, "gapId", id);
     }
 
     private String actor(HttpServletRequest request) {

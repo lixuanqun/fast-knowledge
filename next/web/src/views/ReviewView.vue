@@ -27,9 +27,30 @@
         <div class="stat-num danger">{{ stats.rejected }}</div>
         <div class="stat-label">驳回</div>
       </div>
+      <div class="stat-card">
+        <div class="stat-num warn">{{ stats.openGaps ?? 0 }}</div>
+        <div class="stat-label">待补缺口</div>
+      </div>
       <div class="stat-card accent">
         <div class="stat-num">{{ stats.adoptionRate }}%</div>
         <div class="stat-label">采纳率</div>
+      </div>
+    </div>
+
+    <!-- 知识缺口(M1-A 感知层):检索零命中累积;巡检自动起草,人只裁决 -->
+    <div class="gap-section" v-if="gaps.length">
+      <div class="gap-head">
+        <h3>知识缺口 · 检索无命中<span class="gap-hint">(巡检会自动起草候选,也可直接在下方忽略)</span></h3>
+        <button @click="runInspection" :disabled="inspecting">
+          {{ inspecting ? '巡检起草中…' : '🔍 立即巡检' }}
+        </button>
+      </div>
+      <div class="gap-list">
+        <div class="gap-chip" v-for="g in gaps" :key="g.id">
+          <span class="gap-q">{{ g.query }}</span>
+          <span class="gap-n">×{{ g.occurrences }}</span>
+          <button class="btn-mini" @click="ignoreGap(g)">忽略</button>
+        </div>
       </div>
     </div>
 
@@ -90,7 +111,7 @@
 <script>
 import { ref, reactive, onMounted, onBeforeUnmount } from 'vue';
 import { useRouter } from 'vue-router';
-import { listPages, getPage, publishPage, rejectPage, getReviewStats } from '../api/pages.js';
+import { listPages, getPage, publishPage, rejectPage, getReviewStats, listGaps, runInspect, ignoreGap as apiIgnoreGap } from '../api/pages.js';
 import { draftStream } from '../api/drafts.js';
 
 export default {
@@ -99,6 +120,8 @@ export default {
     const router = useRouter();
     const drafts = ref([]);
     const stats = ref(null);
+    const gaps = ref([]);
+    const inspecting = ref(false);
     const expanded = reactive({});
     const previews = reactive({});
 
@@ -111,12 +134,14 @@ export default {
     let handle = null;
 
     async function refresh() {
-      const [list, st] = await Promise.all([
+      const [list, st, gp] = await Promise.all([
         listPages('default', 'DRAFT'),
         getReviewStats('default'),
+        listGaps(20),
       ]);
       drafts.value = list;
       stats.value = st;
+      gaps.value = gp;
     }
 
     onMounted(refresh);
@@ -187,11 +212,33 @@ export default {
       await refresh();
     }
 
+    /** 立即巡检:缺口 → AI 自动起草(可能耗时数十秒/缺口) */
+    async function runInspection() {
+      inspecting.value = true;
+      try {
+        const result = await runInspect();
+        if (result && result.drafted && result.drafted.length) {
+          alert(`巡检完成:自动起草 ${result.drafted.length} 篇候选,已进入待审核列表。`);
+        } else if (result) {
+          alert('巡检完成:当前无待补缺口(或起草失败,见服务端日志)。');
+        }
+      } finally {
+        inspecting.value = false;
+        await refresh();
+      }
+    }
+
+    async function ignoreGap(g) {
+      if (!window.confirm(`忽略缺口「${g.query}」?\n忽略后不再自动起草,也不计入待补统计。`)) return;
+      await apiIgnoreGap(g.id);
+      await refresh();
+    }
+
     return {
-      drafts, stats, expanded, previews,
+      drafts, stats, gaps, inspecting, expanded, previews,
       showDialog, drafting, draftTopic, draftMaterial, draftPreview, draftError,
       refresh, openDraftDialog, closeDialog, startDraft, cancelDraft,
-      togglePreview, gotoEdit, doPublish, doReject,
+      togglePreview, gotoEdit, doPublish, doReject, runInspection, ignoreGap,
     };
   },
 };
@@ -215,7 +262,7 @@ button:disabled { opacity: 0.55; cursor: default; }
 .btn-danger:hover:not(:disabled) { border-color: var(--fk-danger); color: var(--fk-danger); }
 .btn-mini { padding: 2px 10px; font-size: 12px; }
 
-.stats-row { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; margin-bottom: 16px; }
+.stats-row { display: grid; grid-template-columns: repeat(7, 1fr); gap: 10px; margin-bottom: 16px; }
 .stat-card {
   background: var(--fk-card-bg); border: 1px solid var(--fk-border);
   border-radius: var(--fk-card-radius); padding: 12px 8px; text-align: center;
@@ -228,6 +275,22 @@ button:disabled { opacity: 0.55; cursor: default; }
 .stat-label { font-size: 12px; color: var(--fk-text-secondary); margin-top: 2px; }
 
 .cand-list { display: flex; flex-direction: column; gap: 10px; }
+.gap-section {
+  background: var(--fk-card-bg); border: 1px solid var(--fk-border);
+  border-radius: var(--fk-card-radius); padding: 12px 16px; margin-bottom: 16px;
+}
+.gap-head { display: flex; justify-content: space-between; align-items: center; }
+.gap-head h3 { margin: 0; font-size: 14px; color: var(--fk-text-primary); }
+.gap-hint { font-size: 12px; font-weight: 400; color: var(--fk-text-secondary); margin-left: 8px; }
+.gap-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.gap-chip {
+  display: flex; align-items: center; gap: 6px;
+  background: var(--fk-warning-bg); border: 1px solid var(--fk-warning);
+  border-radius: 16px; padding: 4px 10px; font-size: 12px;
+}
+.gap-q { color: var(--fk-text-regular); max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gap-n { color: var(--fk-warning); font-weight: 600; }
+.gap-chip .btn-mini { border-color: var(--fk-border); background: var(--fk-card-bg); }
 .cand-card {
   display: flex; justify-content: space-between; gap: 12px; align-items: flex-start;
   background: var(--fk-card-bg); border: 1px solid var(--fk-border);

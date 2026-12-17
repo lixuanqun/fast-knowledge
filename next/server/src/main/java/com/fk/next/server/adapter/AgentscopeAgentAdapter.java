@@ -113,6 +113,24 @@ public class AgentscopeAgentAdapter implements AgentPort {
         sessions.closeSession(sessionId);
     }
 
+    @Override
+    public String runBlocking(String sessionId, String prompt) {
+        ReActAgent agent = sessions.forSession(sessionId);
+        StringBuilder text = new StringBuilder();
+        try {
+            agent.streamEvents(List.of(Msg.builder().role(MsgRole.USER).textContent(prompt).build()))
+                    .doOnNext(ev -> {
+                        if (ev instanceof TextBlockDeltaEvent d && d.getDelta() != null) {
+                            text.append(d.getDelta());
+                        }
+                    })
+                    .blockLast(java.time.Duration.ofMinutes(3));
+        } finally {
+            sessions.closeSession(sessionId);
+        }
+        return text.toString().strip();
+    }
+
     private String firstTool(RequireUserConfirmEvent confirm) {
         return confirm.getToolCalls().isEmpty() ? "?" : confirm.getToolCalls().get(0).getName();
     }

@@ -24,6 +24,9 @@ public interface AgentPort {
     /** 关闭产品会话（释放 agent 实例；起草类一次性会话跑完即关，F4 卫生） */
     void closeSession(String sessionId);
 
+    /** 阻塞式单轮 run，返回全文（巡检/批处理用；交互式场景走 ask 流式） */
+    String runBlocking(String sessionId, String prompt);
+
     /** 事件出口——产品自有事件模型（对齐 AG-UI 语义） */
     interface EventSink {
         void onEvent(AgentStreamEvent event);

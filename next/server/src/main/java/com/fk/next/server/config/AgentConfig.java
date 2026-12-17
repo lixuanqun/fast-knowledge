@@ -35,9 +35,9 @@ public class AgentConfig {
     }
 
     @Bean
-    public Toolkit kbToolkit() {
+    public Toolkit kbToolkit(KbSearchTool kbSearchTool) {
         Toolkit toolkit = new Toolkit();
-        toolkit.registerTool(new KbSearchTool());
+        toolkit.registerTool(kbSearchTool);
         return toolkit;
     }
 

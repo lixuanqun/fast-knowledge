@@ -61,6 +61,27 @@ CREATE TABLE IF NOT EXISTS fk_review_log (
 
 CREATE INDEX IF NOT EXISTS idx_review_page ON fk_review_log (page_id);
 
+-- M1-A 检索日志与知识缺口(§4.2-1 反转默认态的感知层:无结果检索 = 缺口信号)
+CREATE TABLE IF NOT EXISTS fk_search_log (
+    id         BIGINT       NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    session_id VARCHAR(64)  NULL,
+    query      VARCHAR(512) NOT NULL,
+    hit_count  INT          NOT NULL DEFAULT 0,
+    created_at TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS fk_gap_query (
+    id            BIGINT       NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    query         VARCHAR(512) NOT NULL,
+    occurrences   INT          NOT NULL DEFAULT 1,
+    status        VARCHAR(16)  NOT NULL DEFAULT 'OPEN',   -- OPEN/DRAFTED/IGNORED
+    draft_page_id VARCHAR(64)  NULL,
+    created_at    TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at    TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_gap_status ON fk_gap_query (status, occurrences);
+
 CREATE TABLE IF NOT EXISTS fk_user (
     id            BIGINT       NOT NULL AUTO_INCREMENT PRIMARY KEY,
     username      VARCHAR(64)  NOT NULL UNIQUE,

@@ -2,6 +2,7 @@ package com.fk.next.server;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.scheduling.annotation.EnableScheduling;
 
 /**
  * Fast Knowledge 3.0 服务端（M0）。
@@ -16,6 +17,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
  *  - web/      REST/AG-UI 入口
  */
 @SpringBootApplication
+@EnableScheduling // M1-A 缺口巡检定时任务
 public class NextServerApplication {
 
     public static void main(String[] args) {
