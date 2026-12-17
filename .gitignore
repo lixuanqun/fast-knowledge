@@ -42,3 +42,16 @@ gui-test-screenshots/
 
 # 本地自测工件
 .local-test/
+
+# 3.0 next：构建/运行时产物（SPA 打包产物、H2 数据、pid）
+next/server/src/main/resources/static/
+next/scripts/data/
+*.pid
+
+# AI 工具本地状态
+.claude/
+.mimosa/
+next/server/*-req.json
+
+# 备份产物(含数据,绝不入库)
+next/scripts/backups/

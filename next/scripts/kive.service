@@ -1,0 +1,18 @@
+[Unit]
+Description=Kive Knowledge Work Platform 3.0
+After=network.target
+
+[Service]
+Type=simple
+User=kive
+WorkingDirectory=/opt/kive/bin
+EnvironmentFile=/opt/kive/bin/.env
+ExecStart=/usr/bin/java -jar /opt/kive/bin/kive-server.jar --server.port=${FK_PORT:-18080}
+ExecStop=/bin/kill -TERM $MAINPID
+Restart=on-failure
+RestartSec=10
+# 硬限制:单 Jar 内存画像 512M-1G,按客户规格调整
+MemoryMax=2G
+
+[Install]
+WantedBy=multi-user.target

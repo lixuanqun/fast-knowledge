@@ -1,0 +1,54 @@
+spring:
+  application:
+    name: fk-next-server
+  datasource:
+    # M0 开发态：H2 文件库；生产切 MySQL/PG（schema.sql 兼容两种方言）
+    url: jdbc:h2:file:./data/fk-next;MODE=MySQL;AUTO_SERVER=TRUE
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ""
+  sql:
+    init:
+      mode: always          # schema.sql 全部 IF NOT EXISTS，幂等
+      platform: h2
+
+server:
+  port: 18080
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+
+# AgentScope 装配（钥匙经 spike 反解：agent.enabled + model.provider）
+agentscope:
+  agent:
+    enabled: true
+    name: kb-assistant
+    sys-prompt: |
+      你是企业知识库助手。回答必须基于检索工具返回的知识块，引用块 id 与来源。
+      单点事实问题用 kb_search；多跳/复合/对比类问题用 kb_deep_search（自动规划与多轮检索）。
+      检索结果冲突时优先采用更新日期的来源并指出冲突。删除类操作需等待用户确认。
+  model:
+    provider: openai
+  openai:
+    base-url: ${AGENTSCOPE_OPENAI_BASE_URL:}
+    api-key: ${AGENTSCOPE_OPENAI_API_KEY:}
+    model-name: ${AGENTSCOPE_OPENAI_MODEL:qwen-plus}
+    stream: true
+  agui:
+    path-prefix: /agui
+    default-agent-id: kb-assistant   # M2-G:/agui/run 缺省解析到产品 agent
+
+# M1-D 块级混合检索的向量路（OpenAI 兼容 /embeddings；留空=关闭，检索降级纯关键词，纯内网可运行承诺不破）
+fk:
+  embedding:
+    base-url: ${FK_EMBEDDING_BASE_URL:}
+    api-key: ${FK_EMBEDDING_API_KEY:}
+    model: ${FK_EMBEDDING_MODEL:text-embedding-v3}
+
+logging:
+  level:
+    root: INFO
+    io.agentscope: INFO

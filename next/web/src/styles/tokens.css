@@ -1,0 +1,85 @@
+/**
+ * Kive 3.0 — 设计 tokens（2026-12 视觉重构：简洁/优美）
+ * 原则：中性灰阶打底 + 单一靛蓝强调；状态色低饱和；阴影克制；暗色为精修深灰蓝而非纯黑。
+ * 变量名保持与首版兼容（视图层零改动换肤）。
+ */
+
+:root,
+[data-theme='light'] {
+  --fk-primary: #4f46e5;
+  --fk-primary-hover: #4338ca;
+  --fk-primary-light: #eef2ff;
+  --fk-page-bg: #f6f7f9;
+  --fk-card-bg: #ffffff;
+  --fk-sidebar-bg: #ffffff;
+  --fk-header-bg: rgba(255, 255, 255, 0.86);
+  --fk-surface: #ffffff;
+  --fk-surface-muted: #f2f4f7;
+  --fk-border: #e4e7ec;
+  --fk-text-primary: #101828;
+  --fk-text-regular: #344054;
+  --fk-text-secondary: #667085;
+  --fk-success: #059669;
+  --fk-success-bg: #ecfdf5;
+  --fk-danger: #dc2626;
+  --fk-danger-bg: #fef2f2;
+  --fk-warning: #d97706;
+  --fk-warning-bg: #fffbeb;
+  --fk-card-shadow: 0 1px 2px rgba(16, 24, 40, 0.05), 0 1px 3px rgba(16, 24, 40, 0.07);
+  --fk-menu-active-bg: #eef2ff;
+  --fk-menu-hover-bg: #f2f4f7;
+  --fk-chat-user-bg: #eef2ff;
+  --fk-chat-user-text: #3730a3;
+  /* 布局规格：侧栏 232px / header 56px / 卡片圆角 12px */
+  --fk-sidebar-width: 232px;
+  --fk-header-height: 56px;
+  --fk-card-radius: 12px;
+}
+
+[data-theme='dark'] {
+  --fk-primary: #818cf8;
+  --fk-primary-hover: #a5b4fc;
+  --fk-primary-light: rgba(129, 140, 248, 0.16);
+  --fk-page-bg: #0d0f13;
+  --fk-card-bg: #151922;
+  --fk-sidebar-bg: #10131a;
+  --fk-header-bg: rgba(16, 19, 26, 0.86);
+  --fk-surface: #151922;
+  --fk-surface-muted: #1b2029;
+  --fk-border: #262c37;
+  --fk-text-primary: #f2f4f7;
+  --fk-text-regular: #d0d5dd;
+  --fk-text-secondary: #8b93a1;
+  --fk-success: #34d399;
+  --fk-success-bg: rgba(52, 211, 153, 0.12);
+  --fk-danger: #f87171;
+  --fk-danger-bg: rgba(248, 113, 113, 0.12);
+  --fk-warning: #fbbf24;
+  --fk-warning-bg: rgba(251, 191, 36, 0.12);
+  --fk-card-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --fk-menu-active-bg: rgba(129, 140, 248, 0.16);
+  --fk-menu-hover-bg: #1b2029;
+  --fk-chat-user-bg: rgba(129, 140, 248, 0.18);
+  --fk-chat-user-text: #c7d2fe;
+}
+
+/* 基础排版 */
+body {
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Inter', Roboto, 'Helvetica Neue',
+    Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-size: 14px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+  background: var(--fk-page-bg);
+  color: var(--fk-text-primary);
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+/* 细节质感：选中色 / 焦点环 / 滚动条 */
+::selection { background: var(--fk-primary-light); color: var(--fk-primary); }
+:focus-visible { outline: 2px solid var(--fk-primary); outline-offset: 2px; border-radius: 6px; }
+* { scrollbar-width: thin; scrollbar-color: var(--fk-border) transparent; }
+*::-webkit-scrollbar { width: 8px; height: 8px; }
+*::-webkit-scrollbar-thumb { background: var(--fk-border); border-radius: 8px; }
+*::-webkit-scrollbar-track { background: transparent; }
