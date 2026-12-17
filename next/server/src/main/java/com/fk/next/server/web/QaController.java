@@ -31,23 +31,36 @@ public class QaController {
     private final AgentPort agentPort;
     private final QaSessionRepository history;
     private final com.fk.next.server.space.SessionSpaceRegistry sessionSpaces;
+    private final com.fk.next.server.search.SemanticCache semanticCache;
 
     /** 进行中的问答（sessionId → question），run_finished 时落库 */
     private final Map<String, String> inFlight = new ConcurrentHashMap<>();
 
     public QaController(AgentPort agentPort, QaSessionRepository history,
-                        com.fk.next.server.space.SessionSpaceRegistry sessionSpaces) {
+                        com.fk.next.server.space.SessionSpaceRegistry sessionSpaces,
+                        com.fk.next.server.search.SemanticCache semanticCache) {
         this.agentPort = agentPort;
         this.history = history;
         this.sessionSpaces = sessionSpaces;
+        this.semanticCache = semanticCache;
     }
 
     @PostMapping(value = "/ask", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public Flux<String> ask(@RequestBody Map<String, String> body) {
         String sessionId = body.getOrDefault("sessionId", "default");
         String question = body.getOrDefault("q", "");
-        sessionSpaces.bind(sessionId, body.get("spaceId")); // M1-E 会话空间绑定(检索权限内嵌)
+        String spaceId = body.getOrDefault("spaceId", "default");
+        sessionSpaces.bind(sessionId, spaceId); // M1-E 会话空间绑定(检索权限内嵌)
         inFlight.put(sessionId, question);
+
+        // M1-H 语义缓存:命中直接回放答案(热查询 <1ms),跳过 agent
+        String cached = semanticCache.get(spaceId, question);
+        if (cached != null) {
+            return Flux.just(
+                    SseProtocol.event("cache_hit", null, Map.of("spaceId", spaceId)),
+                    "\n[RESULT] " + cached,
+                    SseProtocol.event("run_finished", "cache", null));
+        }
 
         Sinks.Many<String> sink = Sinks.many().unicast().onBackpressureBuffer();
         StringBuilder answer = new StringBuilder();
@@ -68,6 +81,7 @@ public class QaController {
             if (event.type() == AgentPort.AgentStreamEvent.Type.RUN_FINISHED) {
                 history.record(sessionId, question, answer.toString(),
                         refs.length() == 0 ? null : refs.toString());
+                semanticCache.put(spaceId, question, answer.toString()); // M1-H 语义缓存回填
                 inFlight.remove(sessionId);
             }
             if (event.type() == AgentPort.AgentStreamEvent.Type.RUN_FINISHED

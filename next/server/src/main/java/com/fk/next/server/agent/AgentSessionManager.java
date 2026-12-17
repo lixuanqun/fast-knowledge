@@ -89,10 +89,11 @@ public class AgentSessionManager {
         }
     }
 
-    /** sessionId 命名空间 → 模板名（起草/质检会话一次性使用，跑完即 closeSession） */
+    /** sessionId 命名空间 → 模板名（起草/质检/工单会话一次性使用，跑完即 closeSession） */
     private String templateFor(String sessionId) {
         if (sessionId != null && sessionId.startsWith("draft-")) return "page-drafter";
         if (sessionId != null && sessionId.startsWith("verify-")) return "page-verifier";
+        if (sessionId != null && sessionId.startsWith("work-")) return "worker";
         return defaultTemplate;
     }
 }

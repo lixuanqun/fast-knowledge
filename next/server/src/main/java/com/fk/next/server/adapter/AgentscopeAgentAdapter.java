@@ -91,12 +91,14 @@ public class AgentscopeAgentAdapter implements AgentPort {
                                     null, String.valueOf(err.getMessage()), null, null));
                         },
                         () -> {
-                            // M1-D 引用链路:run 结束前出栈本会话工具命中 → refs 事件(前端芯片 + refs_json 落库)
-                            List<Map<String, Object>> refs = citations.take(sessionId);
-                            if (!refs.isEmpty()) {
+                            // M1-D/M1-H 引用链路:run 结束前出栈本会话工具命中+Agentic 步骤 → refs 事件
+                            Map<String, Object> payload = citations.take(sessionId);
+                            boolean hasHits = payload.get("hits") instanceof List<?> l && !l.isEmpty();
+                            boolean hasSteps = payload.get("steps") instanceof List<?> s && !s.isEmpty();
+                            if (hasHits || hasSteps) {
                                 try {
                                     sink.onEvent(new AgentStreamEvent(AgentPort.AgentStreamEvent.Type.REFS, runId,
-                                            null, null, json.writeValueAsString(refs), null, null));
+                                            null, null, json.writeValueAsString(payload), null, null));
                                 } catch (Exception e) {
                                     log.warn("[sid={}] refs serialize failed", sessionId, e);
                                 }

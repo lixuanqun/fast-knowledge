@@ -15,6 +15,10 @@
               <span>{{ m.text }}</span>
               <span class="cursor" v-if="m.streaming">▍</span>
             </div>
+            <!-- M1-H Agentic 检索过程可视化(步骤来自 refs 事件 steps) -->
+            <div class="steps" v-if="m.steps && m.steps.length">
+              <div class="step-line" v-for="(s, k) in m.steps" :key="k">· {{ s }}</div>
+            </div>
             <!-- M1-D 引用溯源:kb_search 命中块 → 可点击芯片定位原文页 -->
             <div class="refs" v-if="m.refs && m.refs.length">
               <span class="refs-label">引用来源:</span>
@@ -62,7 +66,7 @@ export default {
         draft.value = '';
         busy.value = true;
         messages.value.push({ role: 'user', text: q });
-        const ai = { role: 'ai', text: '', streaming: true, refs: [], searching: false };
+        const ai = { role: 'ai', text: '', streaming: true, refs: [], steps: [], searching: false, cached: false };
         messages.value.push(ai);
         scrollBottom();
 
@@ -74,13 +78,16 @@ export default {
             onEvent: (ev) => {
                 // M1-D 引用链路:refs 事件携带 kb_search 命中(块级,可点击定位)
                 if (ev.type === 'tool_call_started') { ai.searching = true; return; }
-                if (ev.type === 'refs' && Array.isArray(ev.data)) {
-                    ai.searching = false;
+                if (ev.type === 'refs') {
+                    const hits = Array.isArray(ev.data) ? ev.data : (ev.data && ev.data.hits) || [];
+                    const steps = (!Array.isArray(ev.data) && ev.data && ev.data.steps) || [];
+                    if (steps.length) ai.steps = steps;
                     const seen = new Set(ai.refs.map(r => r.chunkId));
-                    for (const h of ev.data) if (!seen.has(h.chunkId)) ai.refs.push(h);
+                    for (const h of hits) if (!seen.has(h.chunkId)) ai.refs.push(h);
                     scrollBottom();
                     return;
                 }
+                if (ev.type === 'cache_hit') { ai.cached = true; return; }
                 if (ev.type === 'tool_call_done' && ev.data && ev.data.tool === 'kb_search' && ev.data.result) {
                     ai.searching = false;
                     try {
@@ -134,6 +141,8 @@ export default {
 .ai-wrap { max-width: 78%; display: flex; flex-direction: column; gap: 6px; }
 .refs { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .refs-label { font-size: 12px; color: var(--fk-text-secondary); }
+.steps { display: flex; flex-direction: column; gap: 2px; }
+.step-line { font-size: 11px; color: var(--fk-text-secondary); }
 .ref-chip {
     padding: 3px 10px; font-size: 12px; cursor: pointer;
     border: 1px solid var(--fk-border); border-radius: 12px;

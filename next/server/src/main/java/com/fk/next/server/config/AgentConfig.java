@@ -38,20 +38,36 @@ public class AgentConfig {
     @Bean
     public java.util.function.Function<String, Toolkit> sessionToolkitFactory(
             com.fk.next.server.search.SearchService searchService,
+            com.fk.next.server.search.AgenticSearchService agenticSearchService,
             com.fk.next.server.gap.GapRepository gapRepository,
             com.fk.next.server.tool.CitationBridge bridge,
             com.fk.next.server.space.SessionSpaceRegistry sessionSpaces) {
         return sessionId -> {
             Toolkit toolkit = new Toolkit();
             toolkit.registerTool(new KbSearchTool(searchService, gapRepository, bridge, sessionId, sessionSpaces));
+            toolkit.registerTool(new com.fk.next.server.tool.KbDeepSearchTool(
+                    agenticSearchService, bridge, sessionSpaces, sessionId));
             return toolkit;
         };
+    }
+
+    /** 工单模板 agent（M1-H）：中性系统提示、无工具——Agentic 检索的规划/自评/改写子调用 */
+    @Bean
+    public ReActAgent workerTemplate(Model model) {
+        return ReActAgent.builder()
+                .name("worker")
+                .sysPrompt("你是任务执行助手。严格按用户指令输出要求的结果格式，只输出结果本身，不要解释。")
+                .model(model)
+                .toolkit(new Toolkit())
+                .maxIters(1)
+                .build();
     }
 
     @Bean
     public AgentSessionManager agentSessionManager(ReActAgent agentTemplate,
                                                    ReActAgent draftAgentTemplate,
                                                    ReActAgent verifyAgentTemplate,
+                                                   ReActAgent workerTemplate,
                                                    AgentStateStore stateStore,
                                                    java.util.function.Function<String, Toolkit> sessionToolkitFactory,
                                                    com.fk.next.server.admin.ModelProvider modelProvider) {
@@ -59,7 +75,8 @@ public class AgentConfig {
                 java.util.Map.of(
                         "kb-assistant", new AgentSessionManager.Spec(agentTemplate, 10),
                         "page-drafter", new AgentSessionManager.Spec(draftAgentTemplate, 3),
-                        "page-verifier", new AgentSessionManager.Spec(verifyAgentTemplate, 3)),
+                        "page-verifier", new AgentSessionManager.Spec(verifyAgentTemplate, 3),
+                        "worker", new AgentSessionManager.Spec(workerTemplate, 1)),
                 "kb-assistant", stateStore, sessionToolkitFactory, modelProvider::current);
     }
 
