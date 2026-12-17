@@ -39,10 +39,11 @@ public class AgentConfig {
     public java.util.function.Function<String, Toolkit> sessionToolkitFactory(
             com.fk.next.server.search.SearchService searchService,
             com.fk.next.server.gap.GapRepository gapRepository,
-            com.fk.next.server.tool.CitationBridge bridge) {
+            com.fk.next.server.tool.CitationBridge bridge,
+            com.fk.next.server.space.SessionSpaceRegistry sessionSpaces) {
         return sessionId -> {
             Toolkit toolkit = new Toolkit();
-            toolkit.registerTool(new KbSearchTool(searchService, gapRepository, bridge, sessionId));
+            toolkit.registerTool(new KbSearchTool(searchService, gapRepository, bridge, sessionId, sessionSpaces));
             return toolkit;
         };
     }

@@ -179,6 +179,7 @@ import { listPages, getPage, publishPage, rejectPage, getReviewStats, listGaps, 
 import { draftStream } from '../api/drafts.js';
 import { importFile } from '../api/files.js';
 import { exportAllZip } from '../api/export.js';
+import { currentSpace } from '../api/spaces.js';
 
 export default {
   name: 'ReviewView',
@@ -207,10 +208,10 @@ export default {
 
     async function refresh() {
       const [list, st, gp, vq, cf] = await Promise.all([
-        listPages('default', 'DRAFT'),
-        getReviewStats('default'),
+        listPages(currentSpace(), 'DRAFT'),
+        getReviewStats(currentSpace()),
         listGaps(20),
-        listVerifyQueue('default'),
+        listVerifyQueue(currentSpace()),
         listConflicts(20),
       ]);
       drafts.value = list;
@@ -350,7 +351,7 @@ export default {
     async function doExport() {
       exporting.value = true;
       try {
-        await exportAllZip('default');
+        await exportAllZip(currentSpace());
       } catch (e) {
         alert('导出失败:' + e.message);
       } finally {

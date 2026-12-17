@@ -18,6 +18,9 @@
         <router-link to="/editor" class="menu-item" :class="{ active: route.path === '/editor' }">
           <span class="mi-icon">📝</span><span>页面编辑</span>
         </router-link>
+        <router-link to="/spaces" class="menu-item" :class="{ active: route.path === '/spaces' }">
+          <span class="mi-icon">🗂</span><span>空间与成员</span>
+        </router-link>
       </nav>
       <div class="aside-note">
         <p>M0 骨架</p>
@@ -28,6 +31,9 @@
       <header class="header">
         <span class="header-title">{{ pageTitle }}</span>
         <div class="header-right">
+          <select class="space-select" v-model="space" @change="switchSpace" title="当前空间">
+            <option v-for="s in spaceList" :key="s.id" :value="s.id">{{ s.name }}</option>
+          </select>
           <span class="user-chip" v-if="user">
             <span class="user-avatar">{{ (user.displayName || user.username || '?').slice(0, 1) }}</span>
             {{ user.displayName || user.username }}
@@ -46,12 +52,28 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { getUser, logout } from './api/auth.js';
+import { listSpaces, currentSpace, setCurrentSpace } from './api/spaces.js';
 
 const route = useRoute();
 const router = useRouter();
+const space = ref(currentSpace());
+const spaceList = ref([{ id: space.value, name: space.value }]);
+onMounted(async () => {
+    try {
+        const list = await listSpaces();
+        if (list && list.length) {
+            spaceList.value = list;
+            if (!list.find(s => s.id === space.value)) {
+                space.value = list[0].id;
+                setCurrentSpace(space.value);
+            }
+        }
+    } catch { /* 未登录或接口不可用时保持默认空间 */ }
+});
+const switchSpace = () => { setCurrentSpace(space.value); window.location.reload(); };
 
 // 主题：修复 M0 遗留断链（原 window.__toggleTheme 未定义、data-theme 从未落到 <html>，暗色不可达）。
 // 移植 2.x theme store 的最小实现（不引 pinia）：tokens.css 以 [data-theme] 选择器切换双主题。
@@ -146,6 +168,11 @@ const pageTitle = computed(() => route.meta?.title || '知识问答');
     background: none; border: 1px solid var(--fk-border); border-radius: 50%;
     width: 32px; height: 32px; cursor: pointer; font-size: 14px;
     color: var(--fk-text-regular);
+}
+.space-select {
+    border: 1px solid var(--fk-border); border-radius: 8px; padding: 5px 8px;
+    background: var(--fk-card-bg); color: var(--fk-text-regular); font-size: 13px;
+    max-width: 160px;
 }
 .main-content { flex: 1; overflow: auto; padding: 20px 24px; }
 </style>

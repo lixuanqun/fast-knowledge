@@ -39,6 +39,7 @@
 import { ref, nextTick, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import { askStream, hasSessionState } from '../api/qa.js';
+import { currentSpace } from '../api/spaces.js';
 
 export default {
   name: 'QaView',
@@ -68,6 +69,7 @@ export default {
         askStream({
             sessionId,
             question: q,
+            spaceId: currentSpace(),
             onDelta: (d) => { ai.text += d; ai.searching = false; scrollBottom(); },
             onEvent: (ev) => {
                 // M1-D 引用链路:refs 事件携带 kb_search 命中(块级,可点击定位)

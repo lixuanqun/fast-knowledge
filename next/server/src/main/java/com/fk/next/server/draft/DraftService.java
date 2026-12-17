@@ -41,7 +41,12 @@ public class DraftService {
 
     /** 起草一个页面候选:SSE 流推进度,成功时补发 draft_saved 事件(含 pageId) */
     public Flux<String> draft(String topic, String material) {
+        return draft(topic, material, "default");
+    }
+
+    public Flux<String> draft(String topic, String material, String spaceId) {
         String cleanTopic = requireTopic(topic);
+        String space = spaceId == null || spaceId.isBlank() ? "default" : spaceId;
         String taskId = tasks.create(cleanTopic);
         tasks.markGenerating(taskId);
         String sessionId = "draft-" + taskId;
@@ -70,7 +75,7 @@ public class DraftService {
                         } else {
                             // LLM 已结束,以下为短事务 DB 写入
                             PageRepository.Page page = pages.createAiDraft(
-                                    "default", titleOf(cleanTopic, md), md, md, sourceSummary(cleanTopic, material));
+                                    space, titleOf(cleanTopic, md), md, md, sourceSummary(cleanTopic, material));
                             tasks.markDone(taskId, page.id());
                             sink.tryEmitNext(SseProtocol.event("draft_saved", null,
                                     Map.of("pageId", page.id(), "taskId", taskId, "title", page.title())));
@@ -97,12 +102,17 @@ public class DraftService {
 
     /** 阻塞式起草(巡检/批处理用):runBlocking 取全文后短事务落库,返回草稿页 */
     public PageRepository.Page draftBlocking(String topic, String material) {
-        return draftBlocking(topic, material, null);
+        return draftBlocking(topic, material, null, "default");
     }
 
     /** 阻塞式起草(带源文件溯源:M1-B 导入文档 → 草稿可追到 fk_file) */
     public PageRepository.Page draftBlocking(String topic, String material, String sourceFileId) {
+        return draftBlocking(topic, material, sourceFileId, "default");
+    }
+
+    public PageRepository.Page draftBlocking(String topic, String material, String sourceFileId, String spaceId) {
         String cleanTopic = requireTopic(topic);
+        String space = spaceId == null || spaceId.isBlank() ? "default" : spaceId;
         String taskId = tasks.create(cleanTopic);
         tasks.markGenerating(taskId);
         try {
@@ -112,7 +122,7 @@ public class DraftService {
                 return null;
             }
             PageRepository.Page page = pages.createAiDraft(
-                    "default", titleOf(cleanTopic, md), md, md,
+                    space, titleOf(cleanTopic, md), md, md,
                     sourceSummary(cleanTopic, material), sourceFileId);
             tasks.markDone(taskId, page.id());
             return page;

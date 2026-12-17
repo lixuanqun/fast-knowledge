@@ -111,6 +111,11 @@ public class PageRepository {
         return listBySpace(spaceId, null);
     }
 
+    /** 跨空间按状态列表(reindex/运维用) */
+    public List<Page> listAllByStatus(String status) {
+        return jdbc.query("SELECT * FROM fk_page WHERE status = ? ORDER BY updated_at DESC", MAPPER, status);
+    }
+
     public int updateContent(String id, String title, String contentMd) {
         return jdbc.update(
                 "UPDATE fk_page SET title = ?, content_md = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",

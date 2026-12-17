@@ -32,16 +32,20 @@ public class VerifyController {
     private final PageRepository pages;
     private final VerifyLogRepository verifyLog;
     private final VerifyInspectionService inspection;
+    private final com.fk.next.server.space.SpaceService spaces;
 
     public VerifyController(PageRepository pages, VerifyLogRepository verifyLog,
-                            VerifyInspectionService inspection) {
+                            VerifyInspectionService inspection, com.fk.next.server.space.SpaceService spaces) {
         this.pages = pages;
         this.verifyLog = verifyLog;
         this.inspection = inspection;
+        this.spaces = spaces;
     }
 
     @GetMapping("/api/review/verify-queue")
-    public List<Map<String, Object>> queue(@RequestParam(defaultValue = "default") String spaceId) {
+    public List<Map<String, Object>> queue(@RequestParam(defaultValue = "default") String spaceId,
+                                           HttpServletRequest request) {
+        spaces.requireRead(spaceId, spaces.actor(request));
         List<PageRepository.Page> queue = pages.listVerifyQueue(spaceId, 50);
         Map<String, VerifyLogRepository.VerifyLog> latest =
                 verifyLog.latestByPage(queue.stream().map(PageRepository.Page::id).toList());
@@ -72,25 +76,30 @@ public class VerifyController {
                                     HttpServletRequest request) {
         Object username = request.getAttribute("username");
         String actor = username == null ? "unknown" : String.valueOf(username);
-        Timestamp due = new Timestamp(System.currentTimeMillis() + Math.max(days, 0) * 86_400_000L);
-        int n = pages.verify(id, actor, due);
-        if (n == 0) {
-            return ResponseEntity.status(409).body(Map.of("error", "only PUBLISHED can be verified"));
-        }
-        return ResponseEntity.ok(pages.findById(id).orElseThrow());
+        return pages.findById(id)
+                .map(p -> {
+                    spaces.requireWrite(p.spaceId(), spaces.actor(request)); // M1-E ACL
+                    Timestamp due = new Timestamp(System.currentTimeMillis() + Math.max(days, 0) * 86_400_000L);
+                    pages.verify(id, actor, due);
+                    return ResponseEntity.ok(pages.findById(id).orElseThrow());
+                })
+                .orElse(ResponseEntity.notFound().build());
     }
 
     @PostMapping("/api/pages/{id}/unverify")
-    public ResponseEntity<?> unverify(@PathVariable String id) {
-        int n = pages.unverify(id);
-        if (n == 0) {
-            return ResponseEntity.notFound().build();
-        }
-        return ResponseEntity.ok(pages.findById(id).orElseThrow());
+    public ResponseEntity<?> unverify(@PathVariable String id, HttpServletRequest request) {
+        return pages.findById(id)
+                .map(p -> {
+                    spaces.requireWrite(p.spaceId(), spaces.actor(request)); // M1-E ACL
+                    pages.unverify(id);
+                    return ResponseEntity.ok(pages.findById(id).orElseThrow());
+                })
+                .orElse(ResponseEntity.notFound().build());
     }
 
     @PostMapping("/api/review/verify-inspect")
-    public VerifyInspectionService.InspectResult inspect() {
+    public VerifyInspectionService.InspectResult inspect(HttpServletRequest request) {
+        spaces.requireWrite("default", spaces.actor(request));
         return inspection.inspect();
     }
 }

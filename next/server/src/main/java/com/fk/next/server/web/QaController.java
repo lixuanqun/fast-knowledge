@@ -30,19 +30,23 @@ public class QaController {
 
     private final AgentPort agentPort;
     private final QaSessionRepository history;
+    private final com.fk.next.server.space.SessionSpaceRegistry sessionSpaces;
 
     /** 进行中的问答（sessionId → question），run_finished 时落库 */
     private final Map<String, String> inFlight = new ConcurrentHashMap<>();
 
-    public QaController(AgentPort agentPort, QaSessionRepository history) {
+    public QaController(AgentPort agentPort, QaSessionRepository history,
+                        com.fk.next.server.space.SessionSpaceRegistry sessionSpaces) {
         this.agentPort = agentPort;
         this.history = history;
+        this.sessionSpaces = sessionSpaces;
     }
 
     @PostMapping(value = "/ask", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public Flux<String> ask(@RequestBody Map<String, String> body) {
         String sessionId = body.getOrDefault("sessionId", "default");
         String question = body.getOrDefault("q", "");
+        sessionSpaces.bind(sessionId, body.get("spaceId")); // M1-E 会话空间绑定(检索权限内嵌)
         inFlight.put(sessionId, question);
 
         Sinks.Many<String> sink = Sinks.many().unicast().onBackpressureBuffer();

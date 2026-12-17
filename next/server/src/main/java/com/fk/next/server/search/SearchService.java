@@ -85,10 +85,10 @@ public class SearchService implements ApplicationRunner {
         for (int i = 0; i < split.size(); i++) {
             BlockSplitter.Block b = split.get(i);
             float[] v = i < vecs.size() ? vecs.get(i) : null;
-            String id = blocks.insert(page.id(), b.ord(), b.kind(), b.contentMd(),
+            String id = blocks.insert(page.id(), page.spaceId(), b.ord(), b.kind(), b.contentMd(),
                     v == null ? null : EmbeddingClient.serialize(v));
             BlockRepository.BlockRow row =
-                    new BlockRepository.BlockRow(id, page.id(), b.ord(), b.kind(), b.contentMd(), null);
+                    new BlockRepository.BlockRow(id, page.id(), page.spaceId(), b.ord(), b.kind(), b.contentMd(), null);
             metaIndex.put(id, row);
             if (v != null) vecIndex.put(id, v);
         }
@@ -108,18 +108,21 @@ public class SearchService implements ApplicationRunner {
     public record Hit(String blockId, String pageId, String pageTitle, String kind,
                       String snippet, double score) {}
 
-    /** 混合检索:向量路 + 关键词路 → RRF 融合;返回块级命中(引用溯源载体) */
-    public List<Hit> search(String query, int topK) {
+    /** 混合检索:向量路 + 关键词路 → RRF 融合;spaceId 过滤(权限内嵌检索分支的起步形态) */
+    public List<Hit> search(String query, int topK, String spaceId) {
         String q = query == null ? "" : query.strip();
+        String space = spaceId == null || spaceId.isBlank() ? "default" : spaceId;
         if (q.isEmpty() || metaIndex.isEmpty()) return List.of();
 
         Map<String, Double> rrf = new HashMap<>();
-        // 向量路
+        // 向量路(空间过滤)
         if (embeddings.enabled() && !vecIndex.isEmpty()) {
             try {
                 float[] qv = embeddings.embedOne(q);
                 List<Map.Entry<String, Double>> vsim = new ArrayList<>();
                 for (Map.Entry<String, float[]> e : vecIndex.entrySet()) {
+                    BlockRepository.BlockRow row = metaIndex.get(e.getKey());
+                    if (row == null || !space.equals(row.spaceId())) continue;
                     double c = EmbeddingClient.cosine(qv, e.getValue());
                     if (c > 0.15) vsim.add(Map.entry(e.getKey(), c));
                 }
@@ -138,6 +141,7 @@ public class SearchService implements ApplicationRunner {
             int need = Math.max(1, (int) Math.ceil(grams.size() * KEYWORD_COVERAGE));
             List<Map.Entry<String, Double>> ksim = new ArrayList<>();
             for (Map.Entry<String, BlockRepository.BlockRow> e : metaIndex.entrySet()) {
+                if (!space.equals(e.getValue().spaceId())) continue;
                 String content = e.getValue().contentMd();
                 int hits = 0;
                 for (String g : grams) if (content.contains(g)) hits++;

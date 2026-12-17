@@ -28,15 +28,21 @@ public class ImportController {
     private final FileRepository files;
     private final FileParseService parser;
     private final DraftService drafts;
+    private final com.fk.next.server.space.SpaceService spaces;
 
-    public ImportController(FileRepository files, FileParseService parser, DraftService drafts) {
+    public ImportController(FileRepository files, FileParseService parser, DraftService drafts,
+                            com.fk.next.server.space.SpaceService spaces) {
         this.files = files;
         this.parser = parser;
         this.drafts = drafts;
+        this.spaces = spaces;
     }
 
     @PostMapping("/import")
-    public Map<String, Object> importFile(@RequestParam("file") MultipartFile file) {
+    public Map<String, Object> importFile(@RequestParam("file") MultipartFile file,
+                                          @RequestParam(defaultValue = "default") String spaceId,
+                                          jakarta.servlet.http.HttpServletRequest request) {
+        spaces.requireWrite(spaceId, spaces.actor(request)); // M1-E ACL
         if (file == null || file.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "file is required");
         }
@@ -49,7 +55,7 @@ public class ImportController {
             String text = parser.parse(name, file.getBytes());
             files.markParsed(fileId, text);
             String topic = topicOf(name);
-            PageRepository.Page page = drafts.draftBlocking(topic, text, fileId);
+            PageRepository.Page page = drafts.draftBlocking(topic, text, fileId, spaceId);
             if (page == null) {
                 return Map.of("fileId", fileId, "parsed", true, "drafted", false,
                         "reason", "AI 起草失败(见 fk_draft_task)");

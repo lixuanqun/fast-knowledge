@@ -134,6 +134,29 @@ CREATE TABLE IF NOT EXISTS fk_block (
 );
 
 CREATE INDEX IF NOT EXISTS idx_block_page ON fk_block (page_id);
+ALTER TABLE fk_block ADD COLUMN IF NOT EXISTS space_id VARCHAR(64) NULL;
+
+-- M1-E 空间与成员权限(M0 表缺口,沿 2.x KB ACL 模型:READ/WRITE/ADMIN)
+CREATE TABLE IF NOT EXISTS fk_space (
+    id          VARCHAR(64)  NOT NULL PRIMARY KEY,
+    name        VARCHAR(128) NOT NULL,
+    description VARCHAR(512) NULL,
+    created_at  TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS fk_space_member (
+    space_id VARCHAR(64) NOT NULL,
+    user_id  BIGINT      NOT NULL,
+    role     VARCHAR(16) NOT NULL,             -- READ/WRITE/ADMIN
+    created_at TIMESTAMP  NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (space_id, user_id)
+);
+
+-- 存量迁移:默认空间 + 既有系统管理员授空间 ADMIN(幂等)
+MERGE INTO fk_space (id, name) KEY(id) VALUES ('default', '默认空间');
+INSERT INTO fk_space_member (space_id, user_id, role)
+SELECT 'default', id, 'ADMIN' FROM fk_user WHERE role = 'ADMIN'
+  AND NOT EXISTS (SELECT 1 FROM fk_space_member m WHERE m.space_id = 'default' AND m.user_id = fk_user.id);
 
 -- M1-B 导入文档资产(自动采集路径第一来源:导入 → 解析 → AI 起草 → 人审核)
 -- parsed_text 留存解析产物(溯源 + 可重跑,2.x 解析产物存 OSS 的单机等价物)

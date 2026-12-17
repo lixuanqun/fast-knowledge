@@ -108,7 +108,7 @@ public class ExportController {
             putText(zip, "logs/conflicts.csv", csv(conflictRows,
                     new String[]{"id", "new_page_id", "old_page_id", "similarity", "status", "decided_by", "decided_at"}));
             putText(zip, "stats.json", json.writerWithDefaultPrettyPrinter()
-                    .writeValueAsString(review.stats(spaceId)));
+                    .writeValueAsString(review.statsFor(spaceId)));
         }
     }
 

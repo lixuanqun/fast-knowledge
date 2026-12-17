@@ -21,18 +21,21 @@ import java.util.Map;
 public class DraftController {
 
     private final DraftService drafts;
+    private final com.fk.next.server.space.SpaceService spaces;
 
-    public DraftController(DraftService drafts) {
+    public DraftController(DraftService drafts, com.fk.next.server.space.SpaceService spaces) {
         this.drafts = drafts;
+        this.spaces = spaces;
     }
 
     @PostMapping(produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    public Flux<String> draft(@RequestBody Map<String, String> body) {
+    public Flux<String> draft(@RequestBody Map<String, String> body, jakarta.servlet.http.HttpServletRequest request) {
         String topic = body.getOrDefault("topic", "");
         String material = body.get("material");
         if (topic.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "topic is required");
         }
-        return drafts.draft(topic, material);
+        spaces.requireWrite(body.getOrDefault("spaceId", "default"), spaces.actor(request)); // M1-E ACL
+        return drafts.draft(topic, material, body.getOrDefault("spaceId", "default"));
     }
 }

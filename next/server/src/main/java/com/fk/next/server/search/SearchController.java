@@ -30,7 +30,7 @@ public class SearchController {
     @PostMapping("/reindex")
     public Map<String, Object> reindex() {
         int pageCount = 0, blockCount = 0;
-        for (PageRepository.Page p : pages.listBySpace("default", PageRepository.STATUS_PUBLISHED)) {
+        for (PageRepository.Page p : pages.listAllByStatus(PageRepository.STATUS_PUBLISHED)) {
             blockCount += search.reindexPage(p);
             pageCount++;
         }
@@ -40,8 +40,9 @@ public class SearchController {
 
     @GetMapping
     public List<SearchService.Hit> query(@RequestParam String q,
-                                         @RequestParam(defaultValue = "5") int topK) {
-        return search.search(q, Math.min(Math.max(topK, 1), 20));
+                                         @RequestParam(defaultValue = "5") int topK,
+                                         @RequestParam(defaultValue = "default") String spaceId) {
+        return search.search(q, Math.min(Math.max(topK, 1), 20), spaceId);
     }
 
     private String embeddingState() {

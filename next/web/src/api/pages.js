@@ -14,11 +14,11 @@ export async function getPage(pageId) {
     return resp.json();
 }
 
-export async function createPage(title, contentMd) {
+export async function createPage(title, contentMd, spaceId = 'default') {
     const resp = await fetch('/api/pages', {
         method: 'POST',
         headers: authHeaders({ "Content-Type": "application/json" }),
-        body: JSON.stringify({ title, contentMd }),
+        body: JSON.stringify({ title, contentMd, spaceId }),
     });
     return resp.json();
 }

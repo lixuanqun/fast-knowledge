@@ -10,14 +10,14 @@ import { authHeaders } from './auth.js';
  *
  * M1 起切换 /agui/run 标准 AG-UI 协议（后端已就绪）；M0 先跑通产品闭环。
  */
-export function askStream({ sessionId, question, onDelta, onEvent, onResult, onError, onDone }) {
+export function askStream({ sessionId, question, spaceId, onDelta, onEvent, onResult, onError, onDone }) {
     const ctrl = new AbortController();
     (async () => {
         try {
             const resp = await fetch('/api/qa/ask', {
                 method: 'POST',
                 headers: authHeaders({ "Content-Type": "application/json" }),
-                body: JSON.stringify({ sessionId, q: question }),
+                body: JSON.stringify({ sessionId, q: question, spaceId: spaceId || 'default' }),
                 signal: ctrl.signal,
             });
             if (!resp.ok || !resp.body) throw new Error(`HTTP ${resp.status}`);

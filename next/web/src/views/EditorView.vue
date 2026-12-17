@@ -38,6 +38,7 @@ import { ref, onMounted, onBeforeUnmount } from 'vue';
 import { useRoute } from 'vue-router';
 import { askStream } from '../api/qa.js';
 import { getPage, createPage, savePage, publishPage } from '../api/pages.js';
+import { currentSpace } from '../api/spaces.js';
 // 编辑器栈走动态 import（懒加载 450KB + 规避 vite 静态提升与 deps 优化的实例分裂——
 // 静态 import 实测触发 "plugin is not a function"，动态 import 稳定成功，spike 实锤 #5）
 let Crepe, streamingApi = {};
@@ -105,7 +106,7 @@ export default {
           }
         } else {
           docTitle.value = '未命名页面';
-          const created = await createPage(docTitle.value, '');
+          const created = await createPage(docTitle.value, '', currentSpace());
           pageId.value = created.id;
           pageStatus.value = created.status || 'PUBLISHED';
         }

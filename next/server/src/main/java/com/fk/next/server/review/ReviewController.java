@@ -41,11 +41,12 @@ public class ReviewController {
     private final ConflictRepository conflicts;
     private final ConflictService conflictService;
     private final SearchService searchService;
+    private final com.fk.next.server.space.SpaceService spaces;
 
     public ReviewController(PageRepository pages, ReviewLogRepository reviewLog,
                             GapRepository gaps, GapInspectionService inspection,
                             ConflictRepository conflicts, ConflictService conflictService,
-                            SearchService searchService) {
+                            SearchService searchService, com.fk.next.server.space.SpaceService spaces) {
         this.pages = pages;
         this.reviewLog = reviewLog;
         this.gaps = gaps;
@@ -53,12 +54,14 @@ public class ReviewController {
         this.conflicts = conflicts;
         this.conflictService = conflictService;
         this.searchService = searchService;
+        this.spaces = spaces;
     }
 
     @PostMapping("/api/pages/{id}/publish")
     public ResponseEntity<?> publish(@PathVariable String id, HttpServletRequest request) {
         return pages.findById(id)
                 .map(p -> {
+                    spaces.requireWrite(p.spaceId(), spaces.actor(request)); // M1-E ACL
                     if (!PageRepository.STATUS_DRAFT.equals(p.status())) {
                         return ResponseEntity.status(HttpStatus.CONFLICT)
                                 .body(Map.of("error", "only DRAFT can be published, current=" + p.status()));
@@ -86,6 +89,7 @@ public class ReviewController {
     public ResponseEntity<?> reject(@PathVariable String id, HttpServletRequest request) {
         return pages.findById(id)
                 .map(p -> {
+                    spaces.requireWrite(p.spaceId(), spaces.actor(request)); // M1-E ACL
                     if (!PageRepository.STATUS_DRAFT.equals(p.status())) {
                         return ResponseEntity.status(HttpStatus.CONFLICT)
                                 .body(Map.of("error", "only DRAFT can be rejected, current=" + p.status()));
@@ -98,7 +102,14 @@ public class ReviewController {
     }
 
     @GetMapping("/api/review/stats")
-    public Map<String, Object> stats(@RequestParam(defaultValue = "default") String spaceId) {
+    public Map<String, Object> stats(@RequestParam(defaultValue = "default") String spaceId,
+                                     HttpServletRequest request) {
+        spaces.requireRead(spaceId, spaces.actor(request));
+        return statsFor(spaceId);
+    }
+
+    /** 统计内核(导出等内部调用共用;鉴权由入口端点负责) */
+    public Map<String, Object> statsFor(String spaceId) {
         Map<String, Integer> counts = reviewLog.actionCounts();
         int asIs = counts.getOrDefault(ReviewLogRepository.PUBLISH_AS_IS, 0);
         int edited = counts.getOrDefault(ReviewLogRepository.PUBLISH_EDITED, 0);
@@ -123,12 +134,15 @@ public class ReviewController {
     }
 
     @GetMapping("/api/review/gaps")
-    public List<GapRepository.Gap> gaps(@RequestParam(defaultValue = "20") int limit) {
+    public List<GapRepository.Gap> gaps(@RequestParam(defaultValue = "20") int limit,
+                                        HttpServletRequest request) {
+        spaces.requireRead("default", spaces.actor(request));
         return gaps.listByStatus(GapRepository.STATUS_OPEN, Math.min(Math.max(limit, 1), 100));
     }
 
     @PostMapping("/api/review/inspect")
-    public GapInspectionService.InspectResult inspect() {
+    public GapInspectionService.InspectResult inspect(HttpServletRequest request) {
+        spaces.requireWrite("default", spaces.actor(request));
         return inspection.inspect();
     }
 

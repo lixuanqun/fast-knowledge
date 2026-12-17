@@ -24,12 +24,15 @@ public class KbSearchTool {
     private final GapRepository gaps;
     private final CitationBridge bridge;
     private final String sessionId;
+    private final com.fk.next.server.space.SessionSpaceRegistry sessionSpaces;
 
-    public KbSearchTool(SearchService search, GapRepository gaps, CitationBridge bridge, String sessionId) {
+    public KbSearchTool(SearchService search, GapRepository gaps, CitationBridge bridge,
+                        String sessionId, com.fk.next.server.space.SessionSpaceRegistry sessionSpaces) {
         this.search = search;
         this.gaps = gaps;
         this.bridge = bridge;
         this.sessionId = sessionId;
+        this.sessionSpaces = sessionSpaces;
     }
 
     @Tool(
@@ -43,7 +46,8 @@ public class KbSearchTool {
             @ToolParam(name = "query", description = "检索问题，例如：A 类设备的检修周期") String query
     ) {
         String q = query == null ? "" : query.strip();
-        List<SearchService.Hit> hits = q.isEmpty() ? List.of() : search.search(q, TOP_K);
+        String space = sessionSpaces.spaceOf(sessionId); // 权限内嵌检索:会话绑定空间
+        List<SearchService.Hit> hits = q.isEmpty() ? List.of() : search.search(q, TOP_K, space);
         gaps.logSearch(sessionId, q, hits.size());
         if (hits.isEmpty() && !q.isEmpty()) {
             gaps.recordGap(q); // 缺口信号：检索无结果 = 知识缺失候选
