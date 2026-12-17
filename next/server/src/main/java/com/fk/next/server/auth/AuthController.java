@@ -10,7 +10,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Map;
 
-/** 认证端点（M0：本地账号登录；LDAP/OIDC 沿 2.x 模型 M3 接入） */
+/** 认证端点（M0 本地账号；M3-B LDAP 透明接入登录 + OIDC 代码流 + SSO meta） */
 @RestController
 @RequestMapping("/api/auth")
 public class AuthController {
@@ -24,6 +24,29 @@ public class AuthController {
     }
 
     public record LoginInput(String username, String password) {}
+
+    /** 登录页元信息(开放):SSO 可用性 */
+    @GetMapping("/sso-meta")
+    public Map<String, Object> ssoMeta() {
+        return Map.of("oidcEnabled", authService.oidcEnabled(), "ldapEnabled", authService.ldapEnabled());
+    }
+
+    @GetMapping("/oidc/login")
+    public ResponseEntity<Void> oidcLogin() {
+        if (!authService.oidcEnabled()) {
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
+        }
+        return ResponseEntity.status(HttpStatus.FOUND)
+                .header("Location", authService.oidcLoginUrl(authService.oidcState())).build();
+    }
+
+    @GetMapping("/oidc/callback")
+    public ResponseEntity<Void> oidcCallback(@org.springframework.web.bind.annotation.RequestParam String code) {
+        AuthService.LoginResult r = authService.oidcCallback(code);
+        // 令牌经 query 回传登录页存 localStorage(一次性,登录页立即 replace 清除)
+        return ResponseEntity.status(HttpStatus.FOUND)
+                .header("Location", "/login?ssotoken=" + r.token()).build();
+    }
 
     @PostMapping("/login")
     public ResponseEntity<?> login(@RequestBody LoginInput in) {

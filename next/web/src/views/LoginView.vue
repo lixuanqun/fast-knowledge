@@ -23,27 +23,51 @@
       <button class="login-btn" @click="doLogin" :disabled="busy">
         {{ busy ? '登录中…' : '登 录' }}
       </button>
+      <button class="login-btn sso" v-if="sso.oidcEnabled" @click="ssoLogin" :disabled="busy">
+        🔐 企业统一身份登录(OIDC)
+      </button>
+      <p class="hint" v-if="sso.ldapEnabled">已接入企业 LDAP:请直接使用域账号登录</p>
       <p class="hint">M0 默认账号：admin / admin123（首登改密 M1 提供）</p>
     </div>
   </div>
 </template>
 
 <script>
-import { ref } from 'vue';
-import { useRouter } from 'vue-router';
-import { login, getToken } from '../api/auth.js';
+import { ref, reactive, onMounted } from 'vue';
+import { useRouter, useRoute } from 'vue-router';
+import { login, getToken, storeAuth } from '../api/auth.js';
 
 export default {
   name: 'LoginView',
   setup() {
     const router = useRouter();
+    const route = useRoute();
     const username = ref('');
     const password = ref('');
     const error = ref('');
     const busy = ref(false);
+    const sso = reactive({ oidcEnabled: false, ldapEnabled: false });
+
+    onMounted(async () => {
+      // M3-B OIDC 回调令牌:一次性 query → 存 localStorage → 清 URL → 进主界面
+      const ssoToken = route.query.ssotoken;
+      if (ssoToken) {
+        storeAuth(String(ssoToken), { username: 'sso', displayName: 'SSO 用户', role: 'USER' });
+        window.location.replace('/qa');
+        return;
+      }
+      try {
+        const resp = await fetch('/api/auth/sso-meta');
+        if (resp.ok) Object.assign(sso, await resp.json());
+      } catch { /* SSO 元信息不可用时仅本地登录 */ }
+    });
 
     // 已登录直接跳过
     if (getToken()) router.replace('/qa');
+
+    function ssoLogin() {
+      window.location.href = '/api/auth/oidc/login';
+    }
 
     async function doLogin() {
       if (busy.value) return;
@@ -59,7 +83,7 @@ export default {
       }
     }
 
-    return { username, password, error, busy, doLogin };
+    return { username, password, error, busy, sso, doLogin, ssoLogin };
   },
 };
 </script>
@@ -105,5 +129,7 @@ export default {
 }
 .login-btn:hover:not(:disabled) { background: var(--fk-primary-hover); }
 .login-btn:disabled { opacity: 0.6; }
+.login-btn.sso { margin-top: 10px; background: var(--fk-card-bg); color: var(--fk-primary); border: 1px solid var(--fk-primary); }
+.login-btn.sso:hover:not(:disabled) { background: var(--fk-primary-light); }
 .hint { font-size: 12px; color: var(--fk-text-secondary); text-align: center; margin-top: 14px; }
 </style>

@@ -37,6 +37,8 @@ public class JwtAuthFilter extends OncePerRequestFilter {
     protected boolean shouldNotFilter(HttpServletRequest request) {
         String path = request.getRequestURI();
         if (path.startsWith("/api/auth/login")) return true;
+        if (path.startsWith("/api/auth/sso-meta")) return true;      // M3-B 登录页元信息
+        if (path.startsWith("/api/auth/oidc/")) return true;         // M3-B OIDC 代码流(平台侧无本地凭证)
         // M3-A:IM 平台回调开放(边界=im.enabled 开关+平台适配层签名校验,部署文档注明)
         if (path.startsWith("/api/im/callback")) return true;
         if (!path.startsWith("/api/")) return true; // /mcp、/agui、静态资源 M0 放行
