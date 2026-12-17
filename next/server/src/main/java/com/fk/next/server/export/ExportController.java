@@ -1,6 +1,7 @@
 package com.fk.next.server.export;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fk.next.server.conflict.ConflictRepository;
 import com.fk.next.server.gap.GapRepository;
 import com.fk.next.server.ingest.FileRepository;
 import com.fk.next.server.page.PageRepository;
@@ -53,11 +54,12 @@ public class ExportController {
     private final QaSessionRepository qaSessions;
     private final ReviewController review;
     private final VerifyLogRepository verifyLog;
+    private final ConflictRepository conflicts;
     private final ObjectMapper json = new ObjectMapper();
 
     public ExportController(PageRepository pages, FileRepository files, ReviewLogRepository reviewLog,
                             GapRepository gaps, QaSessionRepository qaSessions, ReviewController review,
-                            VerifyLogRepository verifyLog) {
+                            VerifyLogRepository verifyLog, ConflictRepository conflicts) {
         this.pages = pages;
         this.files = files;
         this.reviewLog = reviewLog;
@@ -65,6 +67,7 @@ public class ExportController {
         this.qaSessions = qaSessions;
         this.review = review;
         this.verifyLog = verifyLog;
+        this.conflicts = conflicts;
     }
 
     @GetMapping("/all.zip")
@@ -80,10 +83,11 @@ public class ExportController {
         List<GapRepository.Gap> gapList = gaps.listAll(100_000);
         List<Map<String, Object>> qaRows = qaSessions.listAll(100_000);
         List<Map<String, Object>> verifyRows = verifyLog.listAll();
+        List<Map<String, Object>> conflictRows = conflicts.listAll();
 
         try (ZipOutputStream zip = new ZipOutputStream(response.getOutputStream(), StandardCharsets.UTF_8)) {
             putText(zip, "manifest.json", json.writerWithDefaultPrettyPrinter()
-                    .writeValueAsString(manifest(pageList, fileList, reviewRows, gapList, qaRows, verifyRows)));
+                    .writeValueAsString(manifest(pageList, fileList, reviewRows, gapList, qaRows, verifyRows, conflictRows)));
             for (PageRepository.Page p : pageList) {
                 putText(zip, "pages/" + p.id() + "-" + slug(p.title()) + ".md",
                         p.contentMd() == null ? "" : p.contentMd());
@@ -101,6 +105,8 @@ public class ExportController {
                     new String[]{"id", "session_id", "question", "answer", "created_at"}));
             putText(zip, "logs/verify_log.csv", csv(verifyRows,
                     new String[]{"id", "page_id", "verdict", "confidence", "reasons", "auto_action", "created_at"}));
+            putText(zip, "logs/conflicts.csv", csv(conflictRows,
+                    new String[]{"id", "new_page_id", "old_page_id", "similarity", "status", "decided_by", "decided_at"}));
             putText(zip, "stats.json", json.writerWithDefaultPrettyPrinter()
                     .writeValueAsString(review.stats(spaceId)));
         }
@@ -108,7 +114,8 @@ public class ExportController {
 
     private Map<String, Object> manifest(List<PageRepository.Page> pageList, List<Map<String, Object>> fileList,
                                          List<Map<String, Object>> reviewRows, List<GapRepository.Gap> gapList,
-                                         List<Map<String, Object>> qaRows, List<Map<String, Object>> verifyRows) {
+                                         List<Map<String, Object>> qaRows, List<Map<String, Object>> verifyRows,
+                                         List<Map<String, Object>> conflictRows) {
         List<Map<String, Object>> pageIndex = new ArrayList<>();
         for (PageRepository.Page p : pageList) {
             Map<String, Object> m = new LinkedHashMap<>();
@@ -122,6 +129,7 @@ public class ExportController {
             m.put("verifiedAt", p.verifiedAt() == null ? null : String.valueOf(p.verifiedAt()));
             m.put("verifyDueAt", p.verifyDueAt() == null ? null : String.valueOf(p.verifyDueAt()));
             m.put("verifyBadge", p.verifyBadge());
+            m.put("supersededBy", p.supersededBy());
             m.put("createdAt", String.valueOf(p.createdAt()));
             m.put("updatedAt", String.valueOf(p.updatedAt()));
             m.put("file", "pages/" + p.id() + "-" + slug(p.title()) + ".md");
@@ -137,7 +145,8 @@ public class ExportController {
                 "reviewLog", reviewRows.size(),
                 "gaps", gapList.size(),
                 "qaSessions", qaRows.size(),
-                "verifyLog", verifyRows.size()));
+                "verifyLog", verifyRows.size(),
+                "conflicts", conflictRows.size()));
         manifest.put("pages", pageIndex);
         return manifest;
     }

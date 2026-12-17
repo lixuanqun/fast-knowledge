@@ -40,6 +40,10 @@
         <div class="stat-label">待补缺口</div>
       </div>
       <div class="stat-card">
+        <div class="stat-num danger">{{ stats.openConflicts ?? 0 }}</div>
+        <div class="stat-label">待裁冲突</div>
+      </div>
+      <div class="stat-card">
         <div class="stat-num ok">{{ stats.verifyCoverage ?? 0 }}%</div>
         <div class="stat-label">验证覆盖率</div>
       </div>
@@ -120,6 +124,26 @@
       </div>
     </div>
 
+    <!-- 冲突裁决(M2-B):新页转正时与既有页相似超阈 → 人裁决 取代/并存/误报 -->
+    <div class="gap-section" v-if="conflictsList.length">
+      <div class="gap-head">
+        <h3>冲突裁决<span class="gap-hint">(取代=旧页失效而非删除,历史与取代关系留痕可导出)</span></h3>
+      </div>
+      <div class="verify-list">
+        <div class="verify-card" v-for="c in conflictsList" :key="c.id">
+          <div class="verify-main">
+            <span class="badge EXPIRED">相似 {{ (c.similarity * 100).toFixed(0) }}%</span>
+            <span class="verify-title">「{{ c.newTitle }}」 ⇄ 「{{ c.oldTitle }}」</span>
+          </div>
+          <div class="cand-actions">
+            <button class="btn-verify" @click="resolve(c, 'REPLACE')">新取代旧</button>
+            <button @click="resolve(c, 'COEXIST')">并存</button>
+            <button class="btn-danger" @click="resolve(c, 'DISMISS')">误报</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- 候选列表 -->
     <div class="cand-list" v-if="drafts.length">
       <div class="cand-card" v-for="d in drafts" :key="d.id">
@@ -151,7 +175,7 @@
 import { ref, reactive, onMounted, onBeforeUnmount } from 'vue';
 import { useRouter } from 'vue-router';
 import { listPages, getPage, publishPage, rejectPage, getReviewStats, listGaps, runInspect, ignoreGap as apiIgnoreGap,
-         listVerifyQueue, verifyPage, runVerifyInspect } from '../api/pages.js';
+         listVerifyQueue, verifyPage, runVerifyInspect, listConflicts, resolveConflict } from '../api/pages.js';
 import { draftStream } from '../api/drafts.js';
 import { importFile } from '../api/files.js';
 import { exportAllZip } from '../api/export.js';
@@ -164,6 +188,7 @@ export default {
     const stats = ref(null);
     const gaps = ref([]);
     const verifyQueue = ref([]);
+    const conflictsList = ref([]);
     const inspecting = ref(false);
     const verifying = ref(false);
     const importing = ref(false);
@@ -181,16 +206,18 @@ export default {
     let handle = null;
 
     async function refresh() {
-      const [list, st, gp, vq] = await Promise.all([
+      const [list, st, gp, vq, cf] = await Promise.all([
         listPages('default', 'DRAFT'),
         getReviewStats('default'),
         listGaps(20),
         listVerifyQueue('default'),
+        listConflicts(20),
       ]);
       drafts.value = list;
       stats.value = st;
       gaps.value = gp;
       verifyQueue.value = vq;
+      conflictsList.value = cf;
     }
 
     onMounted(refresh);
@@ -310,6 +337,15 @@ export default {
       await refresh();
     }
 
+    /** 冲突裁决(M2-B):REPLACE 会让旧页 SUPERSEDED(失效而非删除) */
+    async function resolve(c, action) {
+      const labels = { REPLACE: '新取代旧(旧页将失效,不删除)', COEXIST: '并存(两者皆有效)', DISMISS: '误报关闭' };
+      if (!window.confirm(`裁决「${c.newTitle} ⇄ ${c.oldTitle}」:\n${labels[action]}?`)) return;
+      const r = await resolveConflict(c.id, action);
+      if (!r.ok) { alert('裁决失败(HTTP ' + r.status + ')'); return; }
+      await refresh();
+    }
+
     /** 全量导出(M1-C 开放导出):ZIP 下载,政企投标"无锁定"卖点的功能面 */
     async function doExport() {
       exporting.value = true;
@@ -342,12 +378,12 @@ export default {
       }
     }
 
-    return {
-      drafts, stats, gaps, verifyQueue, inspecting, verifying, importing, exporting, fileInput, expanded, previews,
+      return {
+      drafts, stats, gaps, verifyQueue, conflictsList, inspecting, verifying, importing, exporting, fileInput, expanded, previews,
       showDialog, drafting, draftTopic, draftMaterial, draftPreview, draftError,
       refresh, openDraftDialog, closeDialog, startDraft, cancelDraft,
       togglePreview, gotoEdit, doPublish, doReject, runInspection, ignoreGap,
-      pickFile, onFilePicked, doExport, runVerifyInspection, doVerify,
+      pickFile, onFilePicked, doExport, runVerifyInspection, doVerify, resolve,
     };
   },
 };

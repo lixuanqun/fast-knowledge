@@ -4,6 +4,9 @@
       <h2>块编辑器 · AI 写作</h2>
       <div class="actions">
         <span class="badge" v-if="pageStatus === 'DRAFT'" :class="pageStatus">草稿 · AI 起草</span>
+        <span class="badge SUPERSEDED" v-else-if="pageStatus === 'SUPERSEDED'">
+          已被取代 → {{ supersededBy || '?' }}（失效未删除）
+        </span>
         <span class="badge" v-else-if="pageStatus">{{ pageStatus === 'PUBLISHED' ? '已发布 v' + pageVersion : pageStatus }}</span>
         <span class="badge" v-if="pageStatus === 'PUBLISHED'" :class="verifyBadge">
           {{ verifyBadge === 'VERIFIED' ? '已验证 · ' + dueText : verifyBadge === 'EXPIRED' ? '验证过期' : '未验证' }}
@@ -66,6 +69,7 @@ export default {
     const pageVersion = ref(1);
     const verifyBadge = ref('UNVERIFIED');
     const dueText = ref('');
+    const supersededBy = ref('');
     let crepe = null;
     let handle = null;
 
@@ -90,6 +94,7 @@ export default {
           initialMd = page.contentMd || '';
           pageStatus.value = page.status || 'PUBLISHED';
           pageVersion.value = page.version || 1;
+          supersededBy.value = page.supersededBy || '';
           // M2-A 验证徽章:未背书 / 有效期内 / 过期
           if (page.verifiedAt) {
             const due = page.verifyDueAt ? new Date(page.verifyDueAt) : null;
@@ -181,7 +186,7 @@ export default {
       }
     }
 
-    return { editorEl, mdOut, status, streaming, docTitle, pageStatus, pageVersion, verifyBadge, dueText,
+    return { editorEl, mdOut, status, streaming, docTitle, pageStatus, pageVersion, verifyBadge, dueText, supersededBy,
              aiWrite, abortStream, exportMd, save, publish };
   },
 };
@@ -210,6 +215,7 @@ export default {
 .badge.DRAFT { background: var(--fk-warning-bg, var(--fk-primary-light)); color: var(--fk-warning); }
 .badge.PUBLISHED { background: var(--fk-success-bg, var(--fk-primary-light)); color: var(--fk-success); }
 .badge.REJECTED { background: var(--fk-danger-bg, var(--fk-primary-light)); color: var(--fk-danger); }
+.badge.SUPERSEDED { background: var(--fk-surface-muted); color: var(--fk-text-secondary); border: 1px dashed var(--fk-border); }
 .doc-meta {
     color: var(--fk-text-secondary); font-size: 13px;
     margin: 10px 0 12px; display: flex; gap: 12px; align-items: center;

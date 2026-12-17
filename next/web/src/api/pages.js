@@ -100,3 +100,17 @@ export async function runVerifyInspect() {
     const resp = await fetch('/api/review/verify-inspect', { method: 'POST', headers: authHeaders() });
     return resp.ok ? await resp.json() : null;
 }
+
+/** OPEN 冲突候选（M2-B：新页转正时与既有已发布页相似度超阈） */
+export async function listConflicts(limit = 20) {
+    const resp = await fetch(`/api/review/conflicts?limit=${limit}`, { headers: authHeaders() });
+    return resp.json();
+}
+
+/** 冲突裁决：REPLACE=新取代旧(旧页 SUPERSEDED) / COEXIST=并存 / DISMISS=误报 */
+export async function resolveConflict(conflictId, action) {
+    const resp = await fetch(`/api/conflicts/${conflictId}/resolve?action=${action}`, {
+        method: 'POST', headers: authHeaders(),
+    });
+    return { ok: resp.ok, status: resp.status };
+}

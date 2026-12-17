@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS fk_page (
     verified_by    VARCHAR(64)  NULL,           -- 最近一次人工背书的 actor
     verified_at    TIMESTAMP    NULL,
     verify_due_at  TIMESTAMP    NULL,           -- 背书有效期;过期进验证队列
+    superseded_by  VARCHAR(64)  NULL,           -- M2-A 冲突裁决"取代"指向(bi-temporal:取代=失效而非删除)
     created_at  TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at  TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
@@ -32,6 +33,7 @@ ALTER TABLE fk_page ADD COLUMN IF NOT EXISTS source_summary VARCHAR(512) NULL;
 ALTER TABLE fk_page ADD COLUMN IF NOT EXISTS verified_by    VARCHAR(64) NULL;
 ALTER TABLE fk_page ADD COLUMN IF NOT EXISTS verified_at    TIMESTAMP NULL;
 ALTER TABLE fk_page ADD COLUMN IF NOT EXISTS verify_due_at  TIMESTAMP NULL;
+ALTER TABLE fk_page ADD COLUMN IF NOT EXISTS superseded_by  VARCHAR(64) NULL;
 
 CREATE TABLE IF NOT EXISTS fk_qa_session (
     id          BIGINT       NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -101,6 +103,23 @@ CREATE TABLE IF NOT EXISTS fk_verify_log (
 );
 
 CREATE INDEX IF NOT EXISTS idx_verify_page ON fk_verify_log (page_id);
+
+-- M2-B 冲突裁决(差异化三件套之三):新页转正时与既有已发布页相似度超阈 → 候选 → 人裁决
+--   REPLACE = 新取代旧(旧页 SUPERSEDED,bi-temporal 失效而非删除)
+--   COEXIST = 并存(两者皆有效,如适用范围不同)
+--   DISMISS = 误报关闭
+CREATE TABLE IF NOT EXISTS fk_conflict (
+    id          BIGINT       NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    new_page_id VARCHAR(64)  NOT NULL,
+    old_page_id VARCHAR(64)  NOT NULL,
+    similarity  DOUBLE       NOT NULL,
+    status      VARCHAR(16)  NOT NULL DEFAULT 'OPEN',   -- OPEN/REPLACED/COEXIST/DISMISSED
+    decided_by  VARCHAR(64)  NULL,
+    decided_at  TIMESTAMP    NULL,
+    created_at  TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_conflict_status ON fk_conflict (status);
 
 -- M1-B 导入文档资产(自动采集路径第一来源:导入 → 解析 → AI 起草 → 人审核)
 -- parsed_text 留存解析产物(溯源 + 可重跑,2.x 解析产物存 OSS 的单机等价物)

@@ -1,5 +1,7 @@
 package com.fk.next.server.review;
 
+import com.fk.next.server.conflict.ConflictRepository;
+import com.fk.next.server.conflict.ConflictService;
 import com.fk.next.server.gap.GapInspectionService;
 import com.fk.next.server.gap.GapRepository;
 import com.fk.next.server.page.PageRepository;
@@ -35,13 +37,18 @@ public class ReviewController {
     private final ReviewLogRepository reviewLog;
     private final GapRepository gaps;
     private final GapInspectionService inspection;
+    private final ConflictRepository conflicts;
+    private final ConflictService conflictService;
 
     public ReviewController(PageRepository pages, ReviewLogRepository reviewLog,
-                            GapRepository gaps, GapInspectionService inspection) {
+                            GapRepository gaps, GapInspectionService inspection,
+                            ConflictRepository conflicts, ConflictService conflictService) {
         this.pages = pages;
         this.reviewLog = reviewLog;
         this.gaps = gaps;
         this.inspection = inspection;
+        this.conflicts = conflicts;
+        this.conflictService = conflictService;
     }
 
     @PostMapping("/api/pages/{id}/publish")
@@ -63,6 +70,7 @@ public class ReviewController {
                     }
                     pages.publish(id);
                     reviewLog.log(id, action, actor(request));
+                    conflictService.detectOnPublish(pages.findById(id).orElseThrow()); // M2-B 冲突感知挂钩
                     return ResponseEntity.ok(pages.findById(id).orElseThrow());
                 })
                 .orElse(ResponseEntity.notFound().build());
@@ -102,6 +110,7 @@ public class ReviewController {
         out.put("rejected", rejected);
         out.put("pending", Math.max(drafts - adopted - rejected, 0));
         out.put("openGaps", gaps.countOpen());
+        out.put("openConflicts", conflicts.countOpen());
         out.put("verifyCoverage", Math.round(pages.verifyCoverage(spaceId) * 10) / 10.0); // §8.1 质量护栏
         out.put("adoptionRate", Math.round(adoptionRate * 1000) / 10.0); // 百分比,1 位小数
         return out;

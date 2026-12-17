@@ -23,6 +23,7 @@ public class PageRepository {
     public static final String STATUS_DRAFT = "DRAFT";
     public static final String STATUS_PUBLISHED = "PUBLISHED";
     public static final String STATUS_REJECTED = "REJECTED";
+    public static final String STATUS_SUPERSEDED = "SUPERSEDED"; // M2-B:被取代=失效而非删除(bi-temporal)
 
     private final JdbcTemplate jdbc;
 
@@ -38,6 +39,7 @@ public class PageRepository {
             rs.getString("verified_by"),
             rs.getTimestamp("verified_at"),
             rs.getTimestamp("verify_due_at"),
+            rs.getString("superseded_by"),
             rs.getTimestamp("created_at"),
             rs.getTimestamp("updated_at"));
 
@@ -45,6 +47,7 @@ public class PageRepository {
     public record Page(String id, String spaceId, String title, String contentMd, String status,
                        int version, boolean aiGenerated, String sourceSummary,
                        String verifiedBy, Timestamp verifiedAt, Timestamp verifyDueAt,
+                       String supersededBy,
                        Timestamp createdAt, Timestamp updatedAt) {
         /** 验证徽章态：未验证 / 已验证(有效期内) / 已过期 */
         public String verifyBadge() {
@@ -128,6 +131,14 @@ public class PageRepository {
                 UPDATE fk_page SET status = ?, updated_at = CURRENT_TIMESTAMP
                 WHERE id = ? AND status = ?""",
                 STATUS_REJECTED, id, STATUS_DRAFT);
+    }
+
+    /** M2-B 取代：旧页失效（不删除），superseded_by 指向新页（bi-temporal 留痕） */
+    public int supersede(String id, String byPageId) {
+        return jdbc.update("""
+                UPDATE fk_page SET status = ?, superseded_by = ?, updated_at = CURRENT_TIMESTAMP
+                WHERE id = ?""",
+                STATUS_SUPERSEDED, byPageId, id);
     }
 
     public int delete(String id) {
