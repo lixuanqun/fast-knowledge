@@ -21,6 +21,9 @@ public interface AgentPort {
     /** 探测会话是否有持久化运行态（断点恢复） */
     boolean hasSessionState(String sessionId);
 
+    /** 关闭产品会话（释放 agent 实例；起草类一次性会话跑完即关，F4 卫生） */
+    void closeSession(String sessionId);
+
     /** 事件出口——产品自有事件模型（对齐 AG-UI 语义） */
     interface EventSink {
         void onEvent(AgentStreamEvent event);

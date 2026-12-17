@@ -28,10 +28,14 @@ public class PageController {
     public record PageInput(String title, String contentMd, String spaceId) {}
 
     @GetMapping
-    public List<Map<String, Object>> list(@RequestParam(defaultValue = "default") String spaceId) {
-        return pages.listBySpace(spaceId).stream()
+    public List<Map<String, Object>> list(@RequestParam(defaultValue = "default") String spaceId,
+                                          @RequestParam(required = false) String status) {
+        return pages.listBySpace(spaceId, status).stream()
                 .map(p -> Map.<String, Object>of(
                         "id", p.id(), "title", p.title(),
+                        "status", p.status(), "version", p.version(),
+                        "aiGenerated", p.aiGenerated(),
+                        "sourceSummary", p.sourceSummary() == null ? "" : p.sourceSummary(),
                         "updatedAt", String.valueOf(p.updatedAt())))
                 .toList();
     }

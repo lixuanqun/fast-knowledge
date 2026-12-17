@@ -83,23 +83,8 @@ public class QaController {
         return Map.of("sessionId", sessionId, "hasState", agentPort.hasSessionState(sessionId));
     }
 
-    /** 事件 → SSE 行（JSON 化，字段与 AgentStreamEvent 对齐） */
+    /** 事件 → SSE 行（协议提取至 SseProtocol，问答/起草两流复用） */
     private String render(AgentPort.AgentStreamEvent ev) {
-        return switch (ev.type()) {
-            case RUN_STARTED -> event("run_started", ev.runId(), null);
-            case TEXT_DELTA -> ev.delta();
-            case TEXT_DONE -> "\n[RESULT] " + ev.text();
-            case CONFIRM_REQUIRED -> event("confirm_required", ev.runId(), ev.confirm() != null
-                    ? Map.of("confirmId", ev.confirm().confirmId(), "tool", ev.confirm().toolName())
-                    : null);
-            case RUN_FINISHED -> event("run_finished", ev.runId(), null);
-            case RUN_ERROR -> "ERROR: " + ev.text();
-            default -> null; // TOOL_* M1 接入
-        };
-    }
-
-    private String event(String type, String runId, Object data) {
-        String json = data == null ? "" : ",\"data\":" + data;
-        return "{\"type\":\"" + type + "\",\"runId\":\"" + runId + "\"" + json + "}";
+        return SseProtocol.render(ev);
     }
 }

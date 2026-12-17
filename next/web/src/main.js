@@ -3,6 +3,7 @@ import { createRouter, createWebHistory } from 'vue-router';
 import App from './App.vue';
 import EditorView from './views/EditorView.vue';
 import QaView from './views/QaView.vue';
+import ReviewView from './views/ReviewView.vue';
 import LoginView from './views/LoginView.vue';
 import { getToken } from './api/auth.js';
 import './styles/tokens.css';
@@ -13,6 +14,7 @@ const router = createRouter({
         { path: '/login', component: LoginView },
         { path: '/', redirect: '/qa' },
         { path: '/qa', component: QaView, meta: { auth: true, title: '知识问答' } },
+        { path: '/review', component: ReviewView, meta: { auth: true, title: '审核转正' } },
         { path: '/editor', component: EditorView, meta: { auth: true, title: '页面编辑' } },
     ],
 });

@@ -1,0 +1,289 @@
+<template>
+  <div class="review-page">
+    <div class="rv-head">
+      <h2>审核转正 · AI 起草候选</h2>
+      <button class="btn-primary" @click="openDraftDialog" :disabled="drafting">✨ AI 起草页面</button>
+    </div>
+
+    <!-- 采纳率观测卡(战略指令 §4.2-2:M0 验收增加"AI 起草采纳率"观测) -->
+    <div class="stats-row" v-if="stats">
+      <div class="stat-card">
+        <div class="stat-num">{{ stats.aiDrafts }}</div>
+        <div class="stat-label">AI 起草</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-num warn">{{ stats.pending }}</div>
+        <div class="stat-label">待审核</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-num ok">{{ stats.publishedAsIs }}</div>
+        <div class="stat-label">原样转正</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-num ok">{{ stats.publishedEdited }}</div>
+        <div class="stat-label">编辑后转正</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-num danger">{{ stats.rejected }}</div>
+        <div class="stat-label">驳回</div>
+      </div>
+      <div class="stat-card accent">
+        <div class="stat-num">{{ stats.adoptionRate }}%</div>
+        <div class="stat-label">采纳率</div>
+      </div>
+    </div>
+
+    <!-- 起草对话框 -->
+    <div class="modal-mask" v-if="showDialog" @click.self="closeDialog">
+      <div class="modal">
+        <h3>AI 起草页面</h3>
+        <label class="fld">
+          <span>主题 <i>*</i></span>
+          <input v-model="draftTopic" placeholder="如:A 类设备检修规程" :disabled="drafting" />
+        </label>
+        <label class="fld">
+          <span>素材(可选,粘贴会议纪要/制度原文/要点)</span>
+          <textarea v-model="draftMaterial" rows="8" :disabled="drafting"
+                    placeholder="提供素材时 AI 严格基于素材起草;留空则按通用知识起草并标注需人工核实"></textarea>
+        </label>
+        <div class="draft-progress" v-if="drafting">
+          <div class="dp-head">生成中…<button class="btn-mini" @click="cancelDraft">中止</button></div>
+          <pre class="dp-body">{{ draftPreview }}</pre>
+        </div>
+        <div class="draft-error" v-if="draftError">{{ draftError }}</div>
+        <div class="modal-actions">
+          <button @click="closeDialog" :disabled="drafting">关闭</button>
+          <button class="btn-primary" @click="startDraft" :disabled="drafting || !draftTopic.trim()">
+            {{ drafting ? '起草中…' : '开始起草' }}
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 候选列表 -->
+    <div class="cand-list" v-if="drafts.length">
+      <div class="cand-card" v-for="d in drafts" :key="d.id">
+        <div class="cand-main">
+          <div class="cand-title">
+            <span class="badge ai" v-if="d.aiGenerated">AI 起草</span>
+            {{ d.title }}
+          </div>
+          <div class="cand-meta">{{ d.sourceSummary || '人工草稿' }} · {{ d.updatedAt }}</div>
+          <div class="cand-preview" v-if="expanded[d.id]">
+            <pre>{{ previews[d.id] || '加载中…' }}</pre>
+          </div>
+        </div>
+        <div class="cand-actions">
+          <button @click="togglePreview(d)">{{ expanded[d.id] ? '收起' : '预览' }}</button>
+          <button @click="gotoEdit(d)">编辑后转正</button>
+          <button class="btn-primary" @click="doPublish(d)">直接转正</button>
+          <button class="btn-danger" @click="doReject(d)">驳回</button>
+        </div>
+      </div>
+    </div>
+    <div class="empty" v-else>
+      暂无待审核候选——点右上角「AI 起草页面」生成第一篇。
+    </div>
+  </div>
+</template>
+
+<script>
+import { ref, reactive, onMounted, onBeforeUnmount } from 'vue';
+import { useRouter } from 'vue-router';
+import { listPages, getPage, publishPage, rejectPage, getReviewStats } from '../api/pages.js';
+import { draftStream } from '../api/drafts.js';
+
+export default {
+  name: 'ReviewView',
+  setup() {
+    const router = useRouter();
+    const drafts = ref([]);
+    const stats = ref(null);
+    const expanded = reactive({});
+    const previews = reactive({});
+
+    const showDialog = ref(false);
+    const drafting = ref(false);
+    const draftTopic = ref('');
+    const draftMaterial = ref('');
+    const draftPreview = ref('');
+    const draftError = ref('');
+    let handle = null;
+
+    async function refresh() {
+      const [list, st] = await Promise.all([
+        listPages('default', 'DRAFT'),
+        getReviewStats('default'),
+      ]);
+      drafts.value = list;
+      stats.value = st;
+    }
+
+    onMounted(refresh);
+    onBeforeUnmount(() => handle?.cancel());
+
+    function openDraftDialog() {
+      draftError.value = '';
+      draftPreview.value = '';
+      showDialog.value = true;
+    }
+    function closeDialog() {
+      if (drafting.value) return; // 生成中不允许误关
+      showDialog.value = false;
+    }
+
+    function startDraft() {
+      drafting.value = true;
+      draftError.value = '';
+      draftPreview.value = '';
+      handle = draftStream({
+        topic: draftTopic.value,
+        material: draftMaterial.value,
+        onDelta: (delta) => { draftPreview.value += delta; },
+        onSaved: async () => {
+          drafting.value = false;
+          showDialog.value = false;
+          draftTopic.value = '';
+          draftMaterial.value = '';
+          await refresh();
+        },
+        onError: (err) => { draftError.value = '起草失败:' + err; },
+        onDone: () => { drafting.value = false; },
+      });
+    }
+    function cancelDraft() {
+      handle?.cancel();
+      drafting.value = false;
+      draftError.value = '已中止(未落库)';
+    }
+
+    async function togglePreview(d) {
+      expanded[d.id] = !expanded[d.id];
+      if (expanded[d.id] && !previews[d.id]) {
+        try {
+          const page = await getPage(d.id);
+          previews[d.id] = (page.contentMd || '').slice(0, 800);
+        } catch (e) {
+          previews[d.id] = '预览加载失败:' + e.message;
+        }
+      }
+    }
+
+    function gotoEdit(d) {
+      router.push({ path: '/editor', query: { page: d.id } });
+    }
+
+    async function doPublish(d) {
+      if (!window.confirm(`确认原样转正「${d.title}」?\n建议先「编辑后转正」核对事实性内容。`)) return;
+      const r = await publishPage(d.id);
+      if (!r.ok) { alert('转正失败(HTTP ' + r.status + ')'); return; }
+      await refresh();
+    }
+
+    async function doReject(d) {
+      if (!window.confirm(`驳回「${d.title}」?\n驳回后保留记录(进采纳率统计),不再出现在候选列表。`)) return;
+      const r = await rejectPage(d.id);
+      if (!r.ok) { alert('驳回失败(HTTP ' + r.status + ')'); return; }
+      await refresh();
+    }
+
+    return {
+      drafts, stats, expanded, previews,
+      showDialog, drafting, draftTopic, draftMaterial, draftPreview, draftError,
+      refresh, openDraftDialog, closeDialog, startDraft, cancelDraft,
+      togglePreview, gotoEdit, doPublish, doReject,
+    };
+  },
+};
+</script>
+
+<style scoped>
+.review-page { max-width: 1060px; margin: 0 auto; }
+.rv-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+.rv-head h2 { margin: 0; font-size: 18px; color: var(--fk-text-primary); }
+
+button {
+  padding: 7px 14px; cursor: pointer; font-size: 13px;
+  border: 1px solid var(--fk-border); border-radius: 8px;
+  background: var(--fk-card-bg); color: var(--fk-text-regular);
+  transition: all 0.15s ease;
+}
+button:hover:not(:disabled) { border-color: var(--fk-primary); color: var(--fk-primary); }
+button:disabled { opacity: 0.55; cursor: default; }
+.btn-primary { background: var(--fk-primary); border-color: var(--fk-primary); color: #fff; }
+.btn-primary:hover:not(:disabled) { opacity: 0.88; color: #fff; }
+.btn-danger:hover:not(:disabled) { border-color: var(--fk-danger); color: var(--fk-danger); }
+.btn-mini { padding: 2px 10px; font-size: 12px; }
+
+.stats-row { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; margin-bottom: 16px; }
+.stat-card {
+  background: var(--fk-card-bg); border: 1px solid var(--fk-border);
+  border-radius: var(--fk-card-radius); padding: 12px 8px; text-align: center;
+}
+.stat-card.accent { border-color: var(--fk-primary); }
+.stat-num { font-size: 22px; font-weight: 700; color: var(--fk-text-primary); }
+.stat-num.ok { color: var(--fk-success); }
+.stat-num.warn { color: var(--fk-warning); }
+.stat-num.danger { color: var(--fk-danger); }
+.stat-label { font-size: 12px; color: var(--fk-text-secondary); margin-top: 2px; }
+
+.cand-list { display: flex; flex-direction: column; gap: 10px; }
+.cand-card {
+  display: flex; justify-content: space-between; gap: 12px; align-items: flex-start;
+  background: var(--fk-card-bg); border: 1px solid var(--fk-border);
+  border-radius: var(--fk-card-radius); padding: 14px 16px;
+}
+.cand-main { min-width: 0; flex: 1; }
+.cand-title { font-size: 15px; font-weight: 600; color: var(--fk-text-primary); }
+.badge.ai {
+  display: inline-block; font-size: 11px; font-weight: 500; margin-right: 6px;
+  padding: 1px 8px; border-radius: 10px;
+  background: var(--fk-primary-light); color: var(--fk-primary);
+}
+.cand-meta { font-size: 12px; color: var(--fk-text-secondary); margin-top: 4px; }
+.cand-preview pre {
+  margin: 8px 0 0; padding: 10px; font-size: 12px; white-space: pre-wrap;
+  background: var(--fk-surface-muted); border: 1px solid var(--fk-border); border-radius: 8px;
+  color: var(--fk-text-regular); max-height: 220px; overflow: auto;
+}
+.cand-actions { display: flex; gap: 6px; flex-shrink: 0; align-items: center; }
+
+.empty {
+  padding: 48px 0; text-align: center; color: var(--fk-text-secondary); font-size: 14px;
+  background: var(--fk-card-bg); border: 1px dashed var(--fk-border); border-radius: var(--fk-card-radius);
+}
+
+.modal-mask {
+  position: fixed; inset: 0; z-index: 50;
+  background: rgba(0, 0, 0, 0.45);
+  display: flex; align-items: center; justify-content: center;
+}
+.modal {
+  width: 640px; max-width: 92vw; max-height: 88vh; overflow: auto;
+  background: var(--fk-card-bg); border: 1px solid var(--fk-border);
+  border-radius: var(--fk-card-radius); padding: 20px 22px;
+}
+.modal h3 { margin: 0 0 14px; font-size: 16px; color: var(--fk-text-primary); }
+.fld { display: block; margin-bottom: 12px; }
+.fld span { display: block; font-size: 13px; color: var(--fk-text-secondary); margin-bottom: 5px; }
+.fld i { color: var(--fk-danger); font-style: normal; }
+.fld input, .fld textarea {
+  width: 100%; box-sizing: border-box; resize: vertical;
+  border: 1px solid var(--fk-border); border-radius: 8px;
+  background: var(--fk-bg, var(--fk-card-bg)); color: var(--fk-text-regular);
+  padding: 8px 10px; font-size: 13px; font-family: inherit;
+}
+.fld input:focus, .fld textarea:focus { border-color: var(--fk-primary); outline: none; }
+.draft-progress { margin: 4px 0 10px; }
+.dp-head {
+  display: flex; justify-content: space-between; align-items: center;
+  font-size: 13px; color: var(--fk-primary); margin-bottom: 6px;
+}
+.dp-body {
+  margin: 0; padding: 10px; font-size: 12px; white-space: pre-wrap;
+  background: var(--fk-surface-muted); border: 1px solid var(--fk-border); border-radius: 8px;
+  color: var(--fk-text-regular); max-height: 200px; overflow: auto;
+}
+.draft-error { color: var(--fk-danger); font-size: 13px; margin: 6px 0; }
+.modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
+</style>

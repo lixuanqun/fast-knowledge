@@ -2,6 +2,7 @@ package com.fk.next.server.config;
 
 import com.fk.next.server.agent.AgentSessionManager;
 import com.fk.next.server.adapter.AgentscopeAgentAdapter;
+import com.fk.next.server.draft.DraftPrompts;
 import com.fk.next.server.port.AgentPort;
 import com.fk.next.server.tool.KbSearchTool;
 import io.agentscope.core.ReActAgent;
@@ -54,10 +55,27 @@ public class AgentConfig {
                 .build();
     }
 
+    /** 起草模板 agent（M0.5）：无工具纯生成，低 maxIters；产物一律落 DRAFT 待人审（AI 转正必须人工确认） */
+    @Bean
+    public ReActAgent draftAgentTemplate(Model model) {
+        return ReActAgent.builder()
+                .name("page-drafter")
+                .sysPrompt(DraftPrompts.DRAFT_SYSTEM)
+                .model(model)
+                .toolkit(new Toolkit())
+                .maxIters(3)
+                .build();
+    }
+
     @Bean
     public AgentSessionManager agentSessionManager(ReActAgent agentTemplate,
+                                                   ReActAgent draftAgentTemplate,
                                                    AgentStateStore stateStore) {
-        return new AgentSessionManager(agentTemplate, stateStore);
+        return new AgentSessionManager(
+                java.util.Map.of(
+                        "kb-assistant", new AgentSessionManager.Spec(agentTemplate, 10),
+                        "page-drafter", new AgentSessionManager.Spec(draftAgentTemplate, 3)),
+                "kb-assistant", stateStore);
     }
 
     @Bean

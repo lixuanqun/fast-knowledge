@@ -10,11 +10,19 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * 页面仓储（M0：markdown 全文即 source of truth；块 id 持久化在 markdown 内）。
+ * 页面仓储（markdown 全文即 source of truth；块 id 持久化在 markdown 内）。
  * C2 条件的最小落地：产品语义状态落自有表。
+ *
+ * M0.5 页面状态机（搬 2.x WikiService 两态审核语义，扩为三态留驳回记录）：
+ *   DRAFT（AI 起草）→ publish → PUBLISHED（version+1）
+ *                   → reject  → REJECTED（保留，进采纳率分母）
  */
 @Repository
 public class PageRepository {
+
+    public static final String STATUS_DRAFT = "DRAFT";
+    public static final String STATUS_PUBLISHED = "PUBLISHED";
+    public static final String STATUS_REJECTED = "REJECTED";
 
     private final JdbcTemplate jdbc;
 
@@ -23,10 +31,16 @@ public class PageRepository {
             rs.getString("space_id"),
             rs.getString("title"),
             rs.getString("content_md"),
+            rs.getString("status"),
+            rs.getInt("version"),
+            rs.getInt("ai_generated") == 1,
+            rs.getString("source_summary"),
             rs.getTimestamp("created_at"),
             rs.getTimestamp("updated_at"));
 
-    public record Page(String id, String spaceId, String title, String contentMd,
+    /** aiDraftMd 是大字段，不进常规读取；审核比对时经 findAiDraft 单取 */
+    public record Page(String id, String spaceId, String title, String contentMd, String status,
+                       int version, boolean aiGenerated, String sourceSummary,
                        Timestamp createdAt, Timestamp updatedAt) {}
 
     public PageRepository(JdbcTemplate jdbc) {
@@ -34,9 +48,20 @@ public class PageRepository {
     }
 
     public Page create(String spaceId, String title, String contentMd) {
-        String id = "pg-" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+        String id = newId();
         jdbc.update("INSERT INTO fk_page (id, space_id, title, content_md) VALUES (?,?,?,?)",
                 id, spaceId, title, contentMd == null ? "" : contentMd);
+        return findById(id).orElseThrow();
+    }
+
+    /** AI 起草落库：DRAFT + ai_generated + 原始产出快照（溯源 + 转正 edited 比对，验收原则 2） */
+    public Page createAiDraft(String spaceId, String title, String contentMd, String aiDraftMd, String sourceSummary) {
+        String id = newId();
+        jdbc.update("""
+                INSERT INTO fk_page (id, space_id, title, content_md, status, ai_generated, ai_draft_md, source_summary)
+                VALUES (?,?,?,?,?,?,?,?)""",
+                id, spaceId, title, contentMd == null ? "" : contentMd,
+                STATUS_DRAFT, 1, aiDraftMd, sourceSummary);
         return findById(id).orElseThrow();
     }
 
@@ -45,10 +70,25 @@ public class PageRepository {
         return rows.stream().findFirst();
     }
 
+    /** AI 原始产出快照（审核转正时比对用） */
+    public String findAiDraft(String id) {
+        List<String> rows = jdbc.query("SELECT ai_draft_md FROM fk_page WHERE id = ?",
+                (rs, i) -> rs.getString(1), id);
+        return rows.isEmpty() ? null : rows.get(0);
+    }
+
+    /** status 为 null/空时不过滤（兼容既有调用） */
+    public List<Page> listBySpace(String spaceId, String status) {
+        if (status == null || status.isBlank()) {
+            return jdbc.query("SELECT * FROM fk_page WHERE space_id = ? ORDER BY updated_at DESC",
+                    MAPPER, spaceId);
+        }
+        return jdbc.query("SELECT * FROM fk_page WHERE space_id = ? AND status = ? ORDER BY updated_at DESC",
+                MAPPER, spaceId, status);
+    }
+
     public List<Page> listBySpace(String spaceId) {
-        return jdbc.query(
-                "SELECT * FROM fk_page WHERE space_id = ? ORDER BY updated_at DESC",
-                MAPPER, spaceId);
+        return listBySpace(spaceId, null);
     }
 
     public int updateContent(String id, String title, String contentMd) {
@@ -57,7 +97,35 @@ public class PageRepository {
                 title, contentMd, id);
     }
 
+    /** DRAFT → PUBLISHED，version+1（仅 DRAFT 可转正，返回 0 表示状态不符） */
+    public int publish(String id) {
+        return jdbc.update("""
+                UPDATE fk_page SET status = ?, version = version + 1, updated_at = CURRENT_TIMESTAMP
+                WHERE id = ? AND status = ?""",
+                STATUS_PUBLISHED, id, STATUS_DRAFT);
+    }
+
+    /** DRAFT → REJECTED（保留记录，进采纳率分母） */
+    public int reject(String id) {
+        return jdbc.update("""
+                UPDATE fk_page SET status = ?, updated_at = CURRENT_TIMESTAMP
+                WHERE id = ? AND status = ?""",
+                STATUS_REJECTED, id, STATUS_DRAFT);
+    }
+
     public int delete(String id) {
         return jdbc.update("DELETE FROM fk_page WHERE id = ?", id);
+    }
+
+    /** AI 起草总数（采纳率分母，含已转正/被驳回） */
+    public int countAiDrafts(String spaceId) {
+        Integer n = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM fk_page WHERE space_id = ? AND ai_generated = 1",
+                Integer.class, spaceId);
+        return n == null ? 0 : n;
+    }
+
+    private String newId() {
+        return "pg-" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
     }
 }

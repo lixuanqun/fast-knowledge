@@ -12,6 +12,9 @@
         <router-link to="/qa" class="menu-item" :class="{ active: route.path === '/qa' }">
           <span class="mi-icon">💬</span><span>知识问答</span>
         </router-link>
+        <router-link to="/review" class="menu-item" :class="{ active: route.path === '/review' }">
+          <span class="mi-icon">✅</span><span>审核转正</span>
+        </router-link>
         <router-link to="/editor" class="menu-item" :class="{ active: route.path === '/editor' }">
           <span class="mi-icon">📝</span><span>页面编辑</span>
         </router-link>
@@ -49,13 +52,24 @@ import { getUser, logout } from './api/auth.js';
 
 const route = useRoute();
 const router = useRouter();
+
+// 主题：修复 M0 遗留断链（原 window.__toggleTheme 未定义、data-theme 从未落到 <html>，暗色不可达）。
+// 移植 2.x theme store 的最小实现（不引 pinia）：tokens.css 以 [data-theme] 选择器切换双主题。
+function applyTheme(t) {
+    document.documentElement.setAttribute('data-theme', t);
+    localStorage.setItem('fk-theme', t);
+}
 const theme = ref(localStorage.getItem('fk-theme') || 'light');
+applyTheme(theme.value);
+const toggleTheme = () => {
+    theme.value = theme.value === 'light' ? 'dark' : 'light';
+    applyTheme(theme.value);
+};
+
 const user = ref(getUser());
-const toggleTheme = () => window.__toggleTheme();
 const doLogout = () => { logout(); router.replace('/login'); };
 
-const pageTitle = computed(() =>
-    route.path === '/editor' ? '页面编辑' : '知识问答');
+const pageTitle = computed(() => route.meta?.title || '知识问答');
 </script>
 
 <style scoped>

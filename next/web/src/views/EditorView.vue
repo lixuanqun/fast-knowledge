@@ -3,9 +3,12 @@
     <div class="ed-head">
       <h2>块编辑器 · AI 写作</h2>
       <div class="actions">
+        <span class="badge" v-if="pageStatus === 'DRAFT'" :class="pageStatus">草稿 · AI 起草</span>
+        <span class="badge" v-else-if="pageStatus">{{ pageStatus === 'PUBLISHED' ? '已发布 v' + pageVersion : pageStatus }}</span>
         <button @click="aiWrite" :disabled="streaming">✨ AI 流式写入</button>
         <button @click="abortStream" v-if="streaming">■ 中止</button>
         <button @click="save">💾 保存</button>
+        <button class="btn-publish" v-if="pageStatus === 'DRAFT'" @click="publish">✓ 转正</button>
         <button @click="exportMd">导出 Markdown</button>
       </div>
     </div>
@@ -26,15 +29,15 @@
 
 <script>
 import { ref, onMounted, onBeforeUnmount } from 'vue';
+import { useRoute } from 'vue-router';
 import { askStream } from '../api/qa.js';
-import { getPage, createPage, savePage } from '../api/pages.js';
+import { getPage, createPage, savePage, publishPage } from '../api/pages.js';
 // 编辑器栈走动态 import（懒加载 450KB + 规避 vite 静态提升与 deps 优化的实例分裂——
 // 静态 import 实测触发 "plugin is not a function"，动态 import 稳定成功，spike 实锤 #5）
 let Crepe, streamingApi = {};
 
-// 路由 ?page=<id> 打开既有页面；否则加载/新建默认演示页
-const urlParams = new URLSearchParams(window.location.search);
-const PAGE_ID = urlParams.get('page') || 'pg-ccebb00f2f5d'; // M0 演示页
+// M0 演示页兜底（?page=<id> 缺省时）；路由 query 在 setup 内读（模块级读 location 在 SPA 内导航会失效）
+const DEMO_PAGE_ID = 'pg-ccebb00f2f5d';
 const INITIAL_MD = `# 设备检修制度 v3
 
 A 类设备检修周期为**每 6 个月一次**。
@@ -49,12 +52,15 @@ A 类设备检修周期为**每 6 个月一次**。
 export default {
   name: 'EditorView',
   setup() {
+    const route = useRoute();
     const editorEl = ref(null);
     const mdOut = ref('');
     const status = ref('初始化…');
     const streaming = ref(false);
     const docTitle = ref('');
-    const pageId = ref(PAGE_ID);
+    const pageId = ref(route.query.page || DEMO_PAGE_ID);
+    const pageStatus = ref('');
+    const pageVersion = ref(1);
     let crepe = null;
     let handle = null;
 
@@ -76,15 +82,18 @@ export default {
         const page = pageRes;
         if (page) {
           docTitle.value = page.title;
-          initialMd = page.contentMd || INITIAL_MD;
+          initialMd = page.contentMd || '';
+          pageStatus.value = page.status || 'PUBLISHED';
+          pageVersion.value = page.version || 1;
         } else {
           docTitle.value = '未命名页面';
           const created = await createPage(docTitle.value, '');
           pageId.value = created.id;
+          pageStatus.value = created.status || 'PUBLISHED';
         }
-        streamingApi = streamMod;
         // spike 验证的装配形态：config 对象 + use(streaming) 整数组（展开陷阱！）
-        crepe = new Crepe({ root: editorEl.value, defaultValue: INITIAL_MD });
+        // 修复：defaultValue 必须用取回的 initialMd（Crepe 无 setMarkdown，构造后无法注入）
+        crepe = new Crepe({ root: editorEl.value, defaultValue: initialMd });
         crepe.editor.use(streamingApi.streaming);
         await crepe.create();
         status.value = '就绪';
@@ -145,7 +154,22 @@ export default {
       if (ok) exportMd();
     }
 
-    return { editorEl, mdOut, status, streaming, docTitle, aiWrite, abortStream, exportMd, save };
+    /** 转正（M0.5 审核闭环）：先保存当前编辑，再 DRAFT → PUBLISHED；服务端比对 AI 快照记 AS_IS/EDITED */
+    async function publish() {
+      const md = crepe?.getMarkdown() ?? '';
+      await savePage(pageId.value, docTitle.value, md);
+      const r = await publishPage(pageId.value);
+      if (r.ok && r.body) {
+        pageStatus.value = r.body.status;
+        pageVersion.value = r.body.version;
+        status.value = '已转正 v' + r.body.version + '（进入已发布，可被问答/MCP 检索）';
+      } else {
+        status.value = '转正失败（HTTP ' + r.status + '）';
+      }
+    }
+
+    return { editorEl, mdOut, status, streaming, docTitle, pageStatus, pageVersion,
+             aiWrite, abortStream, exportMd, save, publish };
   },
 };
 
@@ -163,6 +187,16 @@ export default {
 }
 .actions button:hover:not(:disabled) { border-color: var(--fk-primary); color: var(--fk-primary); }
 .actions button:disabled { opacity: 0.55; cursor: default; }
+.actions .btn-publish { background: var(--fk-success); border-color: var(--fk-success); color: #fff; }
+.actions .btn-publish:hover:not(:disabled) { opacity: 0.88; color: #fff; }
+.badge {
+    display: inline-block; font-size: 11px; font-weight: 500; margin-right: 8px;
+    padding: 2px 10px; border-radius: 10px; vertical-align: middle;
+    background: var(--fk-primary-light); color: var(--fk-primary);
+}
+.badge.DRAFT { background: var(--fk-warning-bg, var(--fk-primary-light)); color: var(--fk-warning); }
+.badge.PUBLISHED { background: var(--fk-success-bg, var(--fk-primary-light)); color: var(--fk-success); }
+.badge.REJECTED { background: var(--fk-danger-bg, var(--fk-primary-light)); color: var(--fk-danger); }
 .doc-meta {
     color: var(--fk-text-secondary); font-size: 13px;
     margin: 10px 0 12px; display: flex; gap: 12px; align-items: center;

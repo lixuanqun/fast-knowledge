@@ -108,6 +108,11 @@ public class AgentscopeAgentAdapter implements AgentPort {
         return stateStore.exists("kb-assistant", sessionId);
     }
 
+    @Override
+    public void closeSession(String sessionId) {
+        sessions.closeSession(sessionId);
+    }
+
     private String firstTool(RequireUserConfirmEvent confirm) {
         return confirm.getToolCalls().isEmpty() ? "?" : confirm.getToolCalls().get(0).getName();
     }

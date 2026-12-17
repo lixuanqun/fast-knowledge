@@ -1,0 +1,102 @@
+package com.fk.next.server.review;
+
+import com.fk.next.server.page.PageRepository;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Objects;
+
+/**
+ * 审核转正(M0.5,搬 2.x WikiService publish/reject 语义,扩三态):
+ *   POST /api/pages/{id}/publish  DRAFT → PUBLISHED(version+1),服务端比对 ai_draft_md 判定 AS_IS/EDITED
+ *   POST /api/pages/{id}/reject   DRAFT → REJECTED(保留记录,进采纳率分母)
+ *   GET  /api/review/stats        起草数/转正/驳回/采纳率(§4.2-2 观测)
+ *
+ * actor 取 JwtAuthFilter 落的 username attribute;鉴权由 /api/** filter 承担,
+ * 角色门槛(仅 ADMIN 可审)留 M1 与权限模型一起做。
+ */
+@RestController
+public class ReviewController {
+
+    private final PageRepository pages;
+    private final ReviewLogRepository reviewLog;
+
+    public ReviewController(PageRepository pages, ReviewLogRepository reviewLog) {
+        this.pages = pages;
+        this.reviewLog = reviewLog;
+    }
+
+    @PostMapping("/api/pages/{id}/publish")
+    public ResponseEntity<?> publish(@PathVariable String id, HttpServletRequest request) {
+        return pages.findById(id)
+                .map(p -> {
+                    if (!PageRepository.STATUS_DRAFT.equals(p.status())) {
+                        return ResponseEntity.status(HttpStatus.CONFLICT)
+                                .body(Map.of("error", "only DRAFT can be published, current=" + p.status()));
+                    }
+                    String action;
+                    if (!p.aiGenerated()) {
+                        action = ReviewLogRepository.PUBLISH_MANUAL;
+                    } else {
+                        // 采纳判定:当前正文与 AI 原始快照一致 = 原样转正,否则 = 编辑后转正
+                        action = Objects.equals(p.contentMd(), pages.findAiDraft(id))
+                                ? ReviewLogRepository.PUBLISH_AS_IS
+                                : ReviewLogRepository.PUBLISH_EDITED;
+                    }
+                    pages.publish(id);
+                    reviewLog.log(id, action, actor(request));
+                    return ResponseEntity.ok(pages.findById(id).orElseThrow());
+                })
+                .orElse(ResponseEntity.notFound().build());
+    }
+
+    @PostMapping("/api/pages/{id}/reject")
+    public ResponseEntity<?> reject(@PathVariable String id, HttpServletRequest request) {
+        return pages.findById(id)
+                .map(p -> {
+                    if (!PageRepository.STATUS_DRAFT.equals(p.status())) {
+                        return ResponseEntity.status(HttpStatus.CONFLICT)
+                                .body(Map.of("error", "only DRAFT can be rejected, current=" + p.status()));
+                    }
+                    pages.reject(id);
+                    reviewLog.log(id, ReviewLogRepository.REJECT, actor(request));
+                    return ResponseEntity.ok(pages.findById(id).orElseThrow());
+                })
+                .orElse(ResponseEntity.notFound().build());
+    }
+
+    @GetMapping("/api/review/stats")
+    public Map<String, Object> stats(@RequestParam(defaultValue = "default") String spaceId) {
+        Map<String, Integer> counts = reviewLog.actionCounts();
+        int asIs = counts.getOrDefault(ReviewLogRepository.PUBLISH_AS_IS, 0);
+        int edited = counts.getOrDefault(ReviewLogRepository.PUBLISH_EDITED, 0);
+        int manual = counts.getOrDefault(ReviewLogRepository.PUBLISH_MANUAL, 0);
+        int rejected = counts.getOrDefault(ReviewLogRepository.REJECT, 0);
+        int drafts = pages.countAiDrafts(spaceId);
+        int adopted = asIs + edited;
+        double adoptionRate = drafts == 0 ? 0.0 : (double) adopted / drafts;
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("aiDrafts", drafts);
+        out.put("publishedAsIs", asIs);
+        out.put("publishedEdited", edited);
+        out.put("publishedManual", manual);
+        out.put("rejected", rejected);
+        out.put("pending", Math.max(drafts - adopted - rejected, 0));
+        out.put("adoptionRate", Math.round(adoptionRate * 1000) / 10.0); // 百分比,1 位小数
+        return out;
+    }
+
+    private String actor(HttpServletRequest request) {
+        Object username = request.getAttribute("username");
+        return username == null ? "unknown" : String.valueOf(username);
+    }
+}

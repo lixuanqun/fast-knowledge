@@ -9,9 +9,22 @@ CREATE TABLE IF NOT EXISTS fk_page (
     space_id    VARCHAR(64)  NOT NULL DEFAULT 'default',
     title       VARCHAR(255) NOT NULL,
     content_md  MEDIUMTEXT   NULL,
+    -- M0.5 页面状态机:AI 起草(DRAFT)→ 人审核转正(PUBLISHED)/驳回(REJECTED);存量页默认 PUBLISHED
+    status         VARCHAR(16)  NOT NULL DEFAULT 'PUBLISHED',
+    version        INT          NOT NULL DEFAULT 1,
+    ai_generated   TINYINT      NOT NULL DEFAULT 0,
+    ai_draft_md    MEDIUMTEXT   NULL,           -- AI 原始产出快照(溯源 + 转正时 edited 比对)
+    source_summary VARCHAR(512) NULL,           -- 起草来源(主题/素材摘要)
     created_at  TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at  TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+-- 既有库升级(H2 幂等;MySQL 迁移时另行脚本化——MySQL 不支持 ADD COLUMN IF NOT EXISTS)
+ALTER TABLE fk_page ADD COLUMN IF NOT EXISTS status         VARCHAR(16)  NOT NULL DEFAULT 'PUBLISHED';
+ALTER TABLE fk_page ADD COLUMN IF NOT EXISTS version        INT          NOT NULL DEFAULT 1;
+ALTER TABLE fk_page ADD COLUMN IF NOT EXISTS ai_generated   TINYINT      NOT NULL DEFAULT 0;
+ALTER TABLE fk_page ADD COLUMN IF NOT EXISTS ai_draft_md    MEDIUMTEXT   NULL;
+ALTER TABLE fk_page ADD COLUMN IF NOT EXISTS source_summary VARCHAR(512) NULL;
 
 CREATE TABLE IF NOT EXISTS fk_qa_session (
     id          BIGINT       NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -23,7 +36,30 @@ CREATE TABLE IF NOT EXISTS fk_qa_session (
 );
 
 CREATE INDEX IF NOT EXISTS idx_page_space ON fk_page (space_id);
+CREATE INDEX IF NOT EXISTS idx_page_status ON fk_page (space_id, status);
 CREATE INDEX IF NOT EXISTS idx_qa_session ON fk_qa_session (session_id);
+
+-- M0.5 起草任务(LLM 在事务外、DB 短事务,任务表观测成败——搬 2.x WikiCompileService 纪律)
+CREATE TABLE IF NOT EXISTS fk_draft_task (
+    id          VARCHAR(64)  NOT NULL PRIMARY KEY,
+    page_id     VARCHAR(64)  NULL,
+    topic       VARCHAR(512) NOT NULL,
+    status      VARCHAR(16)  NOT NULL DEFAULT 'PENDING',   -- PENDING/GENERATING/DONE/FAILED
+    error       VARCHAR(512) NULL,
+    created_at  TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    finished_at TIMESTAMP    NULL
+);
+
+-- M0.5 审核留痕(采纳率观测的数据源:AI 产出全溯源,验收原则 2)
+CREATE TABLE IF NOT EXISTS fk_review_log (
+    id         BIGINT       NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    page_id    VARCHAR(64)  NOT NULL,
+    action     VARCHAR(32)  NOT NULL,   -- PUBLISH_AS_IS/PUBLISH_EDITED/PUBLISH_MANUAL/REJECT
+    actor      VARCHAR(64)  NULL,
+    created_at TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_review_page ON fk_review_log (page_id);
 
 CREATE TABLE IF NOT EXISTS fk_user (
     id            BIGINT       NOT NULL AUTO_INCREMENT PRIMARY KEY,
