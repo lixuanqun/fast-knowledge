@@ -52,3 +52,6 @@ next/scripts/data/
 .claude/
 .mimosa/
 next/server/*-req.json
+
+# 备份产物(含数据,绝不入库)
+next/scripts/backups/
