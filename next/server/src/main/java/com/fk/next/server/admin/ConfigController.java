@@ -89,6 +89,12 @@ public class ConfigController {
         mapIfPresent(body, "vlmBaseUrl", "vlm.base-url", updates);
         mapIfPresent(body, "vlmApiKey", "vlm.api-key", updates);
         mapIfPresent(body, "vlmModel", "vlm.model", updates);
+        mapIfPresent(body, "wecomEnabled", "wecom.enabled", updates);
+        mapIfPresent(body, "wecomToken", "wecom.token", updates);
+        mapIfPresent(body, "wecomAesKey", "wecom.encoding-aes-key", updates);
+        mapIfPresent(body, "wecomCorpId", "wecom.corp-id", updates);
+        mapIfPresent(body, "dingtalkEnabled", "dingtalk.enabled", updates);
+        mapIfPresent(body, "dingtalkSecret", "dingtalk.app-secret", updates);
         try {
             config.save(updates);
         } catch (IllegalArgumentException e) {
