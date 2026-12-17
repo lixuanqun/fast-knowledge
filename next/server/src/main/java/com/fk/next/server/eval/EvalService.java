@@ -2,6 +2,7 @@ package com.fk.next.server.eval;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fk.next.server.port.AgentPort;
+import com.fk.next.server.search.RerankService;
 import com.fk.next.server.search.SearchService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -34,6 +35,7 @@ public class EvalService {
     private final EvalRepository repo;
     private final SearchService search;
     private final AgentPort agentPort;
+    private final RerankService rerank;
     private final ObjectMapper json = new ObjectMapper();
     private final ExecutorService executor = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "eval-runner");
@@ -41,10 +43,11 @@ public class EvalService {
         return t;
     });
 
-    public EvalService(EvalRepository repo, SearchService search, AgentPort agentPort) {
+    public EvalService(EvalRepository repo, SearchService search, AgentPort agentPort, RerankService rerank) {
         this.repo = repo;
         this.search = search;
         this.agentPort = agentPort;
+        this.rerank = rerank;
     }
 
     /** 异步跑一个 dataset;返回 runId */
@@ -108,6 +111,9 @@ public class EvalService {
             metrics.put("keyword_hit_rate", n == 0 ? 0 : (double) kwHits / n);
             metrics.put("avg_latency_ms", n == 0 ? 0 : (double) latencySum / n);
             if (judged > 0) metrics.put("faithfulness", Math.round(faithSum / judged * 1000) / 1000.0);
+            // A/B 门禁快照(重排非单调有益:with/without 跑分对比决定开关)
+            metrics.put("rerank_provider", rerank.provider());
+            metrics.put("embedding_on", search.embeddingOn());
             repo.finishRun(runId, "DONE", json.writeValueAsString(metrics));
         } catch (Exception e) {
             log.error("[eval] run {} failed", runId, e);

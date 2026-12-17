@@ -37,6 +37,7 @@ public class SearchService implements ApplicationRunner {
     private final PageRepository pages;
     private final EmbeddingClient embeddings;
     private final com.fk.next.server.kg.GraphRecallService graphRecall;
+    private final RerankService rerank;
 
     /** blockId → 向量(仅 embedding 启用时非空) */
     private final Map<String, float[]> vecIndex = new ConcurrentHashMap<>();
@@ -44,11 +45,12 @@ public class SearchService implements ApplicationRunner {
     private final Map<String, BlockRepository.BlockRow> metaIndex = new ConcurrentHashMap<>();
 
     public SearchService(BlockRepository blocks, PageRepository pages, EmbeddingClient embeddings,
-                         com.fk.next.server.kg.GraphRecallService graphRecall) {
+                         com.fk.next.server.kg.GraphRecallService graphRecall, RerankService rerank) {
         this.blocks = blocks;
         this.pages = pages;
         this.embeddings = embeddings;
         this.graphRecall = graphRecall;
+        this.rerank = rerank;
     }
 
     @Override
@@ -177,7 +179,8 @@ public class SearchService implements ApplicationRunner {
                     row.kind(), snippet(row.contentMd(), q), e.getValue()));
         }
         out.sort(Comparator.comparingDouble(Hit::score).reversed());
-        return out.size() > topK ? out.subList(0, topK) : out;
+        List<Hit> top = out.size() > topK ? out.subList(0, topK) : out;
+        return rerank.rerank(q, new ArrayList<>(top)); // 重排统一出口(none/llm/endpoint 三档)
     }
 
     private Map<String, String> pageTitles() {

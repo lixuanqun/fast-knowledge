@@ -27,15 +27,13 @@ public class AgenticSearchService {
     private static final int PER_QUERY_K = 4;
 
     private final SearchService search;
-    private final RerankService rerank;
     /** ObjectProvider 懒取打破装配环(agentic → agentPort → adapter → sessions → toolkitFactory → agentic) */
     private final org.springframework.beans.factory.ObjectProvider<AgentPort> agentPortProvider;
     private final ObjectMapper json = new ObjectMapper();
 
-    public AgenticSearchService(SearchService search, RerankService rerank,
+    public AgenticSearchService(SearchService search,
                                 org.springframework.beans.factory.ObjectProvider<AgentPort> agentPortProvider) {
         this.search = search;
-        this.rerank = rerank;
         this.agentPortProvider = agentPortProvider;
     }
 
@@ -64,7 +62,6 @@ public class AgenticSearchService {
             hits = merge(hits, searchAll(queries, spaceId));
         }
         steps.add(round == 0 ? "自评充分,结束" : "第 " + round + " 轮后结束(上限 " + MAX_ROUNDS + " 轮)");
-        hits = rerank.rerank(question, hits);
         return new Result(hits.size() > 6 ? hits.subList(0, 6) : hits, steps);
     }
 

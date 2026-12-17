@@ -29,10 +29,13 @@
         <label>MCP Client URL<input v-model="form.mcpClientUrl" placeholder="http://host:port/mcp(Streamable HTTP)" /></label>
         <label>重排 provider
           <select v-model="form.rerankProvider">
-            <option value="none">none(不重排)</option>
-            <option value="llm">llm(当前模型 listwise 重排)</option>
+            <option value="none">none(不重排, A/B 基线)</option>
+            <option value="llm">llm(当前模型 listwise)</option>
+            <option value="endpoint">endpoint(内网自托管 bge/Qwen3-Reranker)</option>
           </select>
         </label>
+        <label>重排 endpoint URL<input v-model="form.rerankUrl" placeholder="http://rerank-inner:8080/rerank" /></label>
+        <label>重排模型名(可选)<input v-model="form.rerankModel" placeholder="bge-reranker-v2-m3" /></label>
       </div>
       <div class="row">
         <button class="btn-primary" @click="save" :disabled="saving">{{ saving ? '保存中…' : '保存配置' }}</button>
@@ -146,6 +149,8 @@ export default {
         form.mcpClientEnabled = !!c.mcpClientEnabled;
         form.mcpClientUrl = c.mcpClientUrl || '';
         form.rerankProvider = c.rerankProvider || 'none';
+        form.rerankUrl = c.rerankUrl || '';
+        form.rerankModel = c.rerankModel || '';
         form.llmPriceIn = c.llmPriceIn || '';
         form.llmPriceOut = c.llmPriceOut || '';
         form.quotaMonthlyTokens = c.quotaMonthlyTokens || '';
@@ -170,6 +175,8 @@ export default {
           mcpClientEnabled: String(form.mcpClientEnabled),
           mcpClientUrl: form.mcpClientUrl,
           rerankProvider: form.rerankProvider,
+          rerankUrl: form.rerankUrl,
+          rerankModel: form.rerankModel,
           llmPriceIn: form.llmPriceIn, llmPriceOut: form.llmPriceOut,
           quotaMonthlyTokens: form.quotaMonthlyTokens,
           vlmBaseUrl: form.vlmBaseUrl, vlmModel: form.vlmModel,
