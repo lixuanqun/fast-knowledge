@@ -23,14 +23,21 @@ import java.util.Optional;
  * 工具面（"知识库即服务"，外部 Agent/Copilot 的接入门）：
  *  - kb_search    关键词检索页面（M1 换混合检索）
  *  - fetch_page   拉取页面全文（markdown）
+ *  - agent_run    运行自定义 agent（M2-E Skills 的传输层：流程知识封装为 Skill，MCP 负责传输）
  */
 @Configuration
 public class McpServerConfig {
 
     private final PageRepository pages;
+    private final com.fk.next.server.agentw.AgentWorkbenchRepository agents;
+    private final com.fk.next.server.port.AgentPort agentPort;
 
-    public McpServerConfig(PageRepository pages) {
+    public McpServerConfig(PageRepository pages,
+                           com.fk.next.server.agentw.AgentWorkbenchRepository agents,
+                           com.fk.next.server.port.AgentPort agentPort) {
         this.pages = pages;
+        this.agents = agents;
+        this.agentPort = agentPort;
     }
 
     @Bean
@@ -54,14 +61,40 @@ public class McpServerConfig {
                 .inputSchema(schemaWithString("pageId", "页面 id，来自 kb_search"))
                 .build();
 
+        McpSchema.Tool agentTool = McpSchema.Tool.builder()
+                .name("agent_run")
+                .description("运行 Kive 自定义 agent（Skills 传输层）。name 为工作台中的 agent 名。")
+                .inputSchema(new McpSchema.JsonSchema(
+                        "https://json-schema.org/draft/2020-12/schema",
+                        Map.of("type", "object",
+                                "properties", Map.of(
+                                        "name", Map.of("type", "string", "description", "agent 名称"),
+                                        "input", Map.of("type", "string", "description", "任务输入")),
+                                "required", List.of("name", "input")),
+                        null, null, null, null))
+                .build();
+
         return McpServer.async(transport)
                 .serverInfo("fk-knowledge-server", "0.1.0")
                 .tools(List.of(
                         new McpServerFeatures.AsyncToolSpecification(searchTool,
                                 (McpAsyncServerExchange ex, Map<String, Object> args) -> search(args)),
                         new McpServerFeatures.AsyncToolSpecification(fetchTool,
-                                (McpAsyncServerExchange ex, Map<String, Object> args) -> fetch(args))))
+                                (McpAsyncServerExchange ex, Map<String, Object> args) -> fetch(args)),
+                        new McpServerFeatures.AsyncToolSpecification(agentTool,
+                                (McpAsyncServerExchange ex, Map<String, Object> args) -> agentRun(args))))
                 .build();
+    }
+
+    private Mono<McpSchema.CallToolResult> agentRun(Map<String, Object> args) {
+        String name = String.valueOf(args.getOrDefault("name", ""));
+        String input = String.valueOf(args.getOrDefault("input", ""));
+        Map<String, Object> agent = agents.findByName(name);
+        if (agent == null || ((Number) agent.get("enabled")).intValue() != 1) {
+            return text("{\"error\":\"agent not found/enabled: " + escape(name) + "\"}");
+        }
+        String out = agentPort.runBlocking("custom-" + name + "-mcp-" + System.nanoTime(), input);
+        return text(out == null || out.isBlank() ? "(empty)" : escape(out));
     }
 
     private Mono<McpSchema.CallToolResult> search(Map<String, Object> args) {

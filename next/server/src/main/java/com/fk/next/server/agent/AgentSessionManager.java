@@ -30,6 +30,8 @@ public class AgentSessionManager {
     private final Map<String, Spec> templates;
     private final String defaultTemplate;
     private final AgentStateStore stateStore;
+    /** M2-E 工作台:运行时注册的自定义 agent 模板(name → Spec) */
+    private final Map<String, Spec> dynamicTemplates = new java.util.concurrent.ConcurrentHashMap<>();
     /** 每会话 Toolkit 工厂(M1-D):工具实例绑定 sessionId(F4 隔离延伸 + 引用桥上报) */
     private final java.util.function.Function<String, io.agentscope.core.tool.Toolkit> toolkitFactory;
     /** 模型供给(M1-F 配置即生效):新会话取当前配置模型,存量会话保持旧实例 */
@@ -56,6 +58,15 @@ public class AgentSessionManager {
         this.modelSupplier = modelSupplier;
     }
 
+    /** M2-E:注册/更新自定义 agent 模板(工作台创建/编辑时调用) */
+    public void registerTemplate(String name, Spec spec) {
+        dynamicTemplates.put(name, spec);
+    }
+
+    public void unregisterTemplate(String name) {
+        dynamicTemplates.remove(name);
+    }
+
     /** 取（或建）指定会话的 agent 实例——每次产品会话一个实例，sessionId 显式映射 */
     public ReActAgent forSession(String sessionId) {
         return cache.compute(sessionId, (sid, existing) -> {
@@ -63,6 +74,8 @@ public class AgentSessionManager {
                 return existing;
             }
             Spec spec = templates.getOrDefault(templateFor(sid), templates.get(defaultTemplate));
+            String resolved = templateFor(sid);
+            if (dynamicTemplates.containsKey(resolved)) spec = dynamicTemplates.get(resolved);
             ReActAgent t = spec.template();
             // 每会话克隆模板装配：state key = 产品 sessionId（F1），实例独立（F4）
             return ReActAgent.builder()
@@ -89,11 +102,16 @@ public class AgentSessionManager {
         }
     }
 
-    /** sessionId 命名空间 → 模板名（起草/质检/工单会话一次性使用，跑完即 closeSession） */
+    /** sessionId 命名空间 → 模板名（起草/质检/工单/自定义 agent 会话一次性使用，跑完即 closeSession） */
     private String templateFor(String sessionId) {
         if (sessionId != null && sessionId.startsWith("draft-")) return "page-drafter";
         if (sessionId != null && sessionId.startsWith("verify-")) return "page-verifier";
         if (sessionId != null && sessionId.startsWith("work-")) return "worker";
+        if (sessionId != null && sessionId.startsWith("custom-")) {
+            for (String name : dynamicTemplates.keySet()) {
+                if (sessionId.startsWith("custom-" + name + "-")) return name;
+            }
+        }
         return defaultTemplate;
     }
 }

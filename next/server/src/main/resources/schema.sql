@@ -261,6 +261,19 @@ CREATE TABLE IF NOT EXISTS fk_page_lock (
     PRIMARY KEY (page_id, lock_key)
 );
 
+-- M2-E Agent 工作台:自定义 agent(流程知识以 Skills 可移植格式打包;MCP=传输层)
+CREATE TABLE IF NOT EXISTS fk_agent (
+    id         VARCHAR(64)  NOT NULL PRIMARY KEY,
+    name       VARCHAR(64)  NOT NULL UNIQUE,
+    kind       VARCHAR(16)  NOT NULL,          -- QA/INSPECT/WRITING/CUSTOM
+    sys_prompt MEDIUMTEXT   NOT NULL,
+    tools      VARCHAR(255) NOT NULL DEFAULT 'kb_search',  -- 逗号分隔工具名
+    space_id   VARCHAR(64)  NULL,             -- NULL=全空间
+    enabled    TINYINT      NOT NULL DEFAULT 1,
+    created_by VARCHAR(64)  NULL,
+    created_at TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
 -- 起步类型字典(≤30,红线三)
 MERGE INTO fk_kg_type (name, kind) KEY(name, kind) VALUES ('设备', 'ENTITY');
 MERGE INTO fk_kg_type (name, kind) KEY(name, kind) VALUES ('部门', 'ENTITY');

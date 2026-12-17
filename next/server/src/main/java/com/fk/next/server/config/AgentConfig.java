@@ -16,6 +16,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 import javax.sql.DataSource;
+import java.util.Map;
 
 /**
  * Agent 装配线（产品形态，沿 spike 验证的全部模式）：
@@ -42,17 +43,38 @@ public class AgentConfig {
             com.fk.next.server.gap.GapRepository gapRepository,
             com.fk.next.server.tool.CitationBridge bridge,
             com.fk.next.server.space.SessionSpaceRegistry sessionSpaces,
-            com.fk.next.server.mcp.McpClientService mcpClientService) {
+            com.fk.next.server.mcp.McpClientService mcpClientService,
+            com.fk.next.server.agentw.AgentWorkbenchRepository agentWorkbenchRepository) {
         return sessionId -> {
             Toolkit toolkit = new Toolkit();
-            toolkit.registerTool(new KbSearchTool(searchService, gapRepository, bridge, sessionId, sessionSpaces));
-            toolkit.registerTool(new com.fk.next.server.tool.KbDeepSearchTool(
-                    agenticSearchService, bridge, sessionSpaces, sessionId));
-            if (mcpClientService.enabled()) { // M1-J:外部 MCP server 消费(F3 形态,配置启用才注册)
+            // M2-E 自定义 agent:按 agent.tools 配置装配工具子集
+            java.util.Set<String> toolset = customToolset(sessionId, agentWorkbenchRepository);
+            if (toolset == null || toolset.contains("kb_search")) {
+                toolkit.registerTool(new KbSearchTool(searchService, gapRepository, bridge, sessionId, sessionSpaces));
+            }
+            if (toolset == null || toolset.contains("kb_deep_search")) {
+                toolkit.registerTool(new com.fk.next.server.tool.KbDeepSearchTool(
+                        agenticSearchService, bridge, sessionSpaces, sessionId));
+            }
+            if (mcpClientService.enabled() && (toolset == null || toolset.contains("mcp"))) {
                 toolkit.registerTool(new com.fk.next.server.mcp.McpRemoteTools(mcpClientService));
             }
             return toolkit;
         };
+    }
+
+    /** sessionId → 自定义 agent 工具集;非 custom 会话返回 null(默认全量) */
+    private java.util.Set<String> customToolset(String sessionId,
+                                                 com.fk.next.server.agentw.AgentWorkbenchRepository repo) {
+        if (sessionId == null || !sessionId.startsWith("custom-")) return null;
+        for (Map<String, Object> a : repo.list(true)) {
+            String name = String.valueOf(a.get("name"));
+            if (sessionId.startsWith("custom-" + name + "-")) {
+                return new java.util.HashSet<>(java.util.Arrays.asList(
+                        String.valueOf(a.get("tools")).split(",")));
+            }
+        }
+        return null;
     }
 
     /** 工单模板 agent（M1-H）：中性系统提示、无工具——Agentic 检索的规划/自评/改写子调用 */
