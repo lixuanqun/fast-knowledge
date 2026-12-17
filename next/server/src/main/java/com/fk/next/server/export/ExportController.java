@@ -55,11 +55,13 @@ public class ExportController {
     private final ReviewController review;
     private final VerifyLogRepository verifyLog;
     private final ConflictRepository conflicts;
+    private final com.fk.next.server.admin.LlmTraceService llmTrace;
     private final ObjectMapper json = new ObjectMapper();
 
     public ExportController(PageRepository pages, FileRepository files, ReviewLogRepository reviewLog,
                             GapRepository gaps, QaSessionRepository qaSessions, ReviewController review,
-                            VerifyLogRepository verifyLog, ConflictRepository conflicts) {
+                            VerifyLogRepository verifyLog, ConflictRepository conflicts,
+                            com.fk.next.server.admin.LlmTraceService llmTrace) {
         this.pages = pages;
         this.files = files;
         this.reviewLog = reviewLog;
@@ -68,6 +70,7 @@ public class ExportController {
         this.review = review;
         this.verifyLog = verifyLog;
         this.conflicts = conflicts;
+        this.llmTrace = llmTrace;
     }
 
     @GetMapping("/all.zip")
@@ -84,6 +87,7 @@ public class ExportController {
         List<Map<String, Object>> qaRows = qaSessions.listAll(100_000);
         List<Map<String, Object>> verifyRows = verifyLog.listAll();
         List<Map<String, Object>> conflictRows = conflicts.listAll();
+        List<Map<String, Object>> traceRows = llmTrace.recentTraces(100_000);
 
         try (ZipOutputStream zip = new ZipOutputStream(response.getOutputStream(), StandardCharsets.UTF_8)) {
             putText(zip, "manifest.json", json.writerWithDefaultPrettyPrinter()
@@ -107,6 +111,8 @@ public class ExportController {
                     new String[]{"id", "page_id", "verdict", "confidence", "reasons", "auto_action", "created_at"}));
             putText(zip, "logs/conflicts.csv", csv(conflictRows,
                     new String[]{"id", "new_page_id", "old_page_id", "similarity", "status", "decided_by", "decided_at"}));
+            putText(zip, "logs/llm_trace.csv", csv(traceRows,
+                    new String[]{"id", "scene", "model", "latency_ms", "tokens_in", "tokens_out", "cost_est", "created_at"}));
             putText(zip, "stats.json", json.writerWithDefaultPrettyPrinter()
                     .writeValueAsString(review.statsFor(spaceId)));
         }

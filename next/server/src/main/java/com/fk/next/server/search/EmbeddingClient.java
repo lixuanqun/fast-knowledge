@@ -26,12 +26,15 @@ public class EmbeddingClient {
     private static final int BATCH = 10;
 
     private final com.fk.next.server.admin.ConfigService config;
+    private final com.fk.next.server.admin.LlmTraceService trace;
     private final HttpClient http = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(10)).build();
     private final ObjectMapper json = new ObjectMapper();
 
-    public EmbeddingClient(com.fk.next.server.admin.ConfigService config) {
+    public EmbeddingClient(com.fk.next.server.admin.ConfigService config,
+                           com.fk.next.server.admin.LlmTraceService trace) {
         this.config = config;
+        this.trace = trace;
     }
 
     public boolean enabled() {
@@ -56,6 +59,8 @@ public class EmbeddingClient {
         String baseUrl = config.get(com.fk.next.server.admin.ConfigService.K_EMB_URL);
         String apiKey = config.get(com.fk.next.server.admin.ConfigService.K_EMB_KEY);
         String model = config.get(com.fk.next.server.admin.ConfigService.K_EMB_MODEL);
+        long t0 = System.currentTimeMillis();
+        int charsIn = batch.stream().mapToInt(String::length).sum();
         try {
             String body = json.writeValueAsString(java.util.Map.of("model", model, "input", batch));
             HttpRequest req = HttpRequest.newBuilder()
@@ -81,6 +86,7 @@ public class EmbeddingClient {
             if (vecs.size() != batch.size()) {
                 throw new IllegalStateException("embedding count mismatch: " + vecs.size() + "/" + batch.size());
             }
+            trace.record("embed", model, System.currentTimeMillis() - t0, charsIn / 2, 0, null);
             return vecs;
         } catch (Exception e) {
             log.error("embedding call failed ({} texts)", batch.size(), e);

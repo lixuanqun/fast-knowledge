@@ -86,8 +86,9 @@ public class AgentConfig {
 
     @Bean
     public AgentPort agentPort(AgentSessionManager sessions, AgentStateStore stateStore,
-                               com.fk.next.server.tool.CitationBridge bridge) {
-        return new AgentscopeAgentAdapter(sessions, stateStore, bridge);
+                               com.fk.next.server.tool.CitationBridge bridge,
+                               com.fk.next.server.admin.LlmTraceService trace) {
+        return new AgentscopeAgentAdapter(sessions, stateStore, bridge, trace);
     }
     @Bean
     public ReActAgent agentTemplate(Model model,

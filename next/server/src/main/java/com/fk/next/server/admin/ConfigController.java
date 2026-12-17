@@ -55,6 +55,9 @@ public class ConfigController {
         out.put("mcpClientEnabled", "true".equalsIgnoreCase(config.get("mcp.client.enabled")));
         out.put("mcpClientUrl", config.get("mcp.client.url"));
         out.put("rerankProvider", config.get("rerank.provider").isEmpty() ? "none" : config.get("rerank.provider"));
+        out.put("llmPriceIn", config.get("llm.price-in"));
+        out.put("llmPriceOut", config.get("llm.price-out"));
+        out.put("quotaMonthlyTokens", config.get("quota.monthly-tokens"));
         return out;
     }
 
@@ -72,6 +75,9 @@ public class ConfigController {
         mapIfPresent(body, "mcpClientEnabled", "mcp.client.enabled", updates);
         mapIfPresent(body, "mcpClientUrl", "mcp.client.url", updates);
         mapIfPresent(body, "rerankProvider", "rerank.provider", updates);
+        mapIfPresent(body, "llmPriceIn", "llm.price-in", updates);
+        mapIfPresent(body, "llmPriceOut", "llm.price-out", updates);
+        mapIfPresent(body, "quotaMonthlyTokens", "quota.monthly-tokens", updates);
         try {
             config.save(updates);
         } catch (IllegalArgumentException e) {

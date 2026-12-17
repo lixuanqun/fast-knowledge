@@ -32,17 +32,20 @@ public class QaController {
     private final QaSessionRepository history;
     private final com.fk.next.server.space.SessionSpaceRegistry sessionSpaces;
     private final com.fk.next.server.search.SemanticCache semanticCache;
+    private final com.fk.next.server.admin.LlmTraceService llmTrace;
 
     /** 进行中的问答（sessionId → question），run_finished 时落库 */
     private final Map<String, String> inFlight = new ConcurrentHashMap<>();
 
     public QaController(AgentPort agentPort, QaSessionRepository history,
                         com.fk.next.server.space.SessionSpaceRegistry sessionSpaces,
-                        com.fk.next.server.search.SemanticCache semanticCache) {
+                        com.fk.next.server.search.SemanticCache semanticCache,
+                        com.fk.next.server.admin.LlmTraceService llmTrace) {
         this.agentPort = agentPort;
         this.history = history;
         this.sessionSpaces = sessionSpaces;
         this.semanticCache = semanticCache;
+        this.llmTrace = llmTrace;
     }
 
     @PostMapping(value = "/ask", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
@@ -61,6 +64,14 @@ public class QaController {
                     "\n[RESULT] " + cached,
                     SseProtocol.event("run_finished", "cache", null));
         }
+
+        // M1-L 配额护栏:超限拒绝本次问答
+        try {
+            llmTrace.checkQuota("qa");
+        } catch (com.fk.next.server.admin.LlmTraceService.QuotaExceeded qe) {
+            return Flux.just("ERROR: " + qe.getMessage(), SseProtocol.event("run_finished", "quota", null));
+        }
+        long t0 = System.currentTimeMillis();
 
         Sinks.Many<String> sink = Sinks.many().unicast().onBackpressureBuffer();
         StringBuilder answer = new StringBuilder();
@@ -82,6 +93,10 @@ public class QaController {
                 history.record(sessionId, question, answer.toString(),
                         refs.length() == 0 ? null : refs.toString());
                 semanticCache.put(spaceId, question, answer.toString()); // M1-H 语义缓存回填
+                llmTrace.record("qa", null, System.currentTimeMillis() - t0,
+                        com.fk.next.server.admin.LlmTraceService.estimateTokens(question),
+                        com.fk.next.server.admin.LlmTraceService.estimateTokens(answer.toString()),
+                        sessionId); // M1-L trace
                 inFlight.remove(sessionId);
             }
             if (event.type() == AgentPort.AgentStreamEvent.Type.RUN_FINISHED

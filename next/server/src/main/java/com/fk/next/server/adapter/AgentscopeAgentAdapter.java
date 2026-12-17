@@ -4,6 +4,7 @@ import com.fk.next.server.agent.AgentSessionManager;
 import com.fk.next.server.port.AgentPort;
 import com.fk.next.server.port.AgentPort.AgentStreamEvent.Type;
 import com.fk.next.server.tool.CitationBridge;
+import com.fk.next.server.admin.LlmTraceService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.agentscope.core.ReActAgent;
 import io.agentscope.core.event.AgentResultEvent;
@@ -34,16 +35,18 @@ public class AgentscopeAgentAdapter implements AgentPort {
     private final AgentSessionManager sessions;
     private final AgentStateStore stateStore;
     private final CitationBridge citations;
+    private final com.fk.next.server.admin.LlmTraceService trace;
     /** refs 事件序列化(Boot 4 下不依赖容器 ObjectMapper Bean,适配器自持) */
     private final ObjectMapper json = new ObjectMapper();
     /** 会话级挂起确认：confirmId → 框架确认事件（挂起态在内存，恢复走 metadata 注入） */
     private final Map<String, PendingConfirm> pendingConfirms = new ConcurrentHashMap<>();
 
     public AgentscopeAgentAdapter(AgentSessionManager sessions, AgentStateStore stateStore,
-                                  CitationBridge citations) {
+                                  CitationBridge citations, com.fk.next.server.admin.LlmTraceService trace) {
         this.sessions = sessions;
         this.stateStore = stateStore;
         this.citations = citations;
+        this.trace = trace;
     }
 
     @Override
@@ -142,6 +145,9 @@ public class AgentscopeAgentAdapter implements AgentPort {
 
     @Override
     public String runBlocking(String sessionId, String prompt) {
+        String scene = sceneOf(sessionId);
+        trace.checkQuota(scene); // M1-L 月度配额护栏
+        long t0 = System.currentTimeMillis();
         ReActAgent agent = sessions.forSession(sessionId);
         StringBuilder text = new StringBuilder();
         try {
@@ -154,8 +160,25 @@ public class AgentscopeAgentAdapter implements AgentPort {
                     .blockLast(java.time.Duration.ofMinutes(3));
         } finally {
             sessions.closeSession(sessionId);
+            trace.record(scene, null, System.currentTimeMillis() - t0,
+                    LlmTraceService.estimateTokens(prompt), LlmTraceService.estimateTokens(text.toString()),
+                    sessionId);
         }
         return text.toString().strip();
+    }
+
+    /** sessionId 命名空间 → trace scene(M1-L 用量分场景) */
+    private String sceneOf(String sessionId) {
+        if (sessionId == null) return "generic";
+        if (sessionId.startsWith("draft-")) return "draft";
+        if (sessionId.startsWith("verify-")) return "verify";
+        if (sessionId.startsWith("work-agentic")) return "agentic";
+        if (sessionId.startsWith("work-rerank")) return "rerank";
+        if (sessionId.startsWith("work-research")) return "research";
+        if (sessionId.startsWith("work-kg")) return "kg";
+        if (sessionId.startsWith("eval-judge")) return "judge";
+        if (sessionId.startsWith("work-")) return "work";
+        return "generic";
     }
 
     private String firstTool(RequireUserConfirmEvent confirm) {

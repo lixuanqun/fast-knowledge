@@ -32,6 +32,12 @@ export async function testEmbed(params) {
     return await resp.json();
 }
 
+/** M1-L LLM 用量(按场景聚合,近 N 天) */
+export async function getLlmUsage(days = 30) {
+    const resp = await fetch(`/api/ops/llm-usage?days=${days}`, { headers: authHeaders() });
+    return resp.ok ? await resp.json() : null;
+}
+
 /** MCP client 连通性测试:列远端工具(M1-J) */
 export async function testMcp() {
     const resp = await fetch('/api/mcp/client/tools', { headers: authHeaders() });

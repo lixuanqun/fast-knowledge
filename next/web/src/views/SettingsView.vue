@@ -39,6 +39,28 @@
       </div>
     </section>
 
+    <!-- LLM 用量与配额(M1-L) -->
+    <section class="card" v-if="usage">
+      <h3>LLM 用量(近 30 天) <span class="hint">本月 token:{{ usage.monthTokens }}</span></h3>
+      <table class="users">
+        <thead><tr><th>场景</th><th>调用数</th><th>tokens</th><th>成本估算(元)</th><th>平均延迟</th></tr></thead>
+        <tbody>
+          <tr v-for="u in usage.byScene" :key="u.SCENE ?? u.scene">
+            <td>{{ u.SCENE ?? u.scene }}</td>
+            <td>{{ u.CALLS ?? u.calls }}</td>
+            <td>{{ u.TOKENS ?? u.tokens }}</td>
+            <td>{{ Number(u.COST ?? u.cost ?? 0).toFixed(4) }}</td>
+            <td>{{ Math.round(u.AVG_LATENCY_MS ?? u.avg_latency_ms ?? 0) }}ms</td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="grid">
+        <label>单价(元/千 token,入)<input v-model="form.llmPriceIn" placeholder="0=不计成本" /></label>
+        <label>单价(元/千 token,出)<input v-model="form.llmPriceOut" placeholder="0=不计成本" /></label>
+        <label>月度 token 配额(0=关闭护栏)<input v-model="form.quotaMonthlyTokens" placeholder="0" /></label>
+      </div>
+    </section>
+
     <!-- 用户管理(M0 表:登录+用户管理) -->
     <section class="card">
       <h3>用户管理</h3>
@@ -83,7 +105,8 @@ export default {
     const me = getUser() || {};
     const cfg = ref(null);
     const users = ref([]);
-    const form = reactive({ llmBaseUrl: '', llmApiKey: '', llmModel: '', embedBaseUrl: '', embedApiKey: '', embedModel: '', externalAllowed: true, mcpClientEnabled: false, mcpClientUrl: '', rerankProvider: 'none' });
+    const usage = ref(null);
+    const form = reactive({ llmBaseUrl: '', llmApiKey: '', llmModel: '', embedBaseUrl: '', embedApiKey: '', embedModel: '', externalAllowed: true, mcpClientEnabled: false, mcpClientUrl: '', rerankProvider: 'none', llmPriceIn: '', llmPriceOut: '', quotaMonthlyTokens: '' });
     const nu = reactive({ username: '', password: '', role: 'USER' });
     const saving = ref(false);
     const testing = ref(false);
@@ -103,8 +126,12 @@ export default {
         form.mcpClientEnabled = !!c.mcpClientEnabled;
         form.mcpClientUrl = c.mcpClientUrl || '';
         form.rerankProvider = c.rerankProvider || 'none';
+        form.llmPriceIn = c.llmPriceIn || '';
+        form.llmPriceOut = c.llmPriceOut || '';
+        form.quotaMonthlyTokens = c.quotaMonthlyTokens || '';
       }
       users.value = await admin.listUsers();
+      usage.value = await admin.getLlmUsage(30);
     });
 
     async function save() {
@@ -118,6 +145,8 @@ export default {
           mcpClientEnabled: String(form.mcpClientEnabled),
           mcpClientUrl: form.mcpClientUrl,
           rerankProvider: form.rerankProvider,
+          llmPriceIn: form.llmPriceIn, llmPriceOut: form.llmPriceOut,
+          quotaMonthlyTokens: form.quotaMonthlyTokens,
         };
         if (form.llmApiKey) payload.llmApiKey = form.llmApiKey;
         if (form.embedApiKey) payload.embedApiKey = form.embedApiKey;
@@ -184,7 +213,7 @@ export default {
       alert(r.ok ? '已重置' : '重置失败(HTTP ' + r.status + ')');
     }
 
-    return { cfg, users, form, nu, saving, testing, testMsg, testOk,
+    return { cfg, users, usage, form, nu, saving, testing, testMsg, testOk,
              save, testLlmClick, testEmbedClick, testMcpClick, createUser, changeRole, changeStatus, resetPwd };
   },
 };

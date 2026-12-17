@@ -220,6 +220,21 @@ CREATE INDEX IF NOT EXISTS idx_kg_edge_src ON fk_kg_edge (src_entity_id);
 CREATE INDEX IF NOT EXISTS idx_kg_edge_dst ON fk_kg_edge (dst_entity_id);
 CREATE INDEX IF NOT EXISTS idx_kg_grounding_status ON fk_kg_grounding (status);
 
+-- M1-L LLM 用量可观测(2.x WP10 吸收):scene 级 trace + 月度配额护栏
+CREATE TABLE IF NOT EXISTS fk_llm_trace (
+    id             BIGINT       NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    scene          VARCHAR(32)  NOT NULL,        -- qa/draft/verify/research/judge/rerank/agentic/embed
+    model          VARCHAR(64)  NULL,
+    latency_ms     INT          NOT NULL DEFAULT 0,
+    tokens_in      INT          NOT NULL DEFAULT 0,   -- 估算:字符/2(CJK 近似,文档注明)
+    tokens_out     INT          NOT NULL DEFAULT 0,
+    cost_est       DOUBLE       NOT NULL DEFAULT 0,   -- 按配置单价估算(元)
+    correlation_id VARCHAR(64)  NULL,
+    created_at     TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_trace_scene_time ON fk_llm_trace (scene, created_at);
+
 -- 起步类型字典(≤30,红线三)
 MERGE INTO fk_kg_type (name, kind) KEY(name, kind) VALUES ('设备', 'ENTITY');
 MERGE INTO fk_kg_type (name, kind) KEY(name, kind) VALUES ('部门', 'ENTITY');
