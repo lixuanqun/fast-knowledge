@@ -148,6 +148,20 @@
       </div>
     </div>
 
+    <!-- 图谱 grounding 待裁决(M1-K):抽取的陌生实体名,人裁 新建/并入/忽略 -->
+    <div class="gap-section" v-if="groundings.length">
+      <div class="gap-head">
+        <h3>实体裁决队列<span class="gap-hint">(AI 抽取的陌生实体,入图前需人裁;图谱统计:{{ kgStatsText }})</span></h3>
+      </div>
+      <div class="gap-list">
+        <div class="gap-chip" v-for="g in groundings" :key="g.ID ?? g.id">
+          <span class="gap-q">{{ g.PROPOSED_NAME ?? g.proposed_name }} <i>({{ g.TYPE ?? g.type }})</i></span>
+          <button class="btn-mini" @click="decide(g, 'NEW')">新建实体</button>
+          <button class="btn-mini" @click="decide(g, 'IGNORED')">忽略</button>
+        </div>
+      </div>
+    </div>
+
     <!-- 候选列表 -->
     <div class="cand-list" v-if="drafts.length">
       <div class="cand-card" v-for="d in drafts" :key="d.id">
@@ -179,7 +193,8 @@
 import { ref, reactive, onMounted, onBeforeUnmount } from 'vue';
 import { useRouter } from 'vue-router';
 import { listPages, getPage, publishPage, rejectPage, getReviewStats, listGaps, runInspect, ignoreGap as apiIgnoreGap,
-         listVerifyQueue, verifyPage, runVerifyInspect, listConflicts, resolveConflict } from '../api/pages.js';
+         listVerifyQueue, verifyPage, runVerifyInspect, listConflicts, resolveConflict,
+         listGroundings, decideGrounding, getKgStats } from '../api/pages.js';
 import { draftStream } from '../api/drafts.js';
 import { researchStream } from '../api/research.js';
 import { importFile } from '../api/files.js';
@@ -195,6 +210,8 @@ export default {
     const gaps = ref([]);
     const verifyQueue = ref([]);
     const conflictsList = ref([]);
+    const groundings = ref([]);
+    const kgStatsText = ref('');
     const inspecting = ref(false);
     const verifying = ref(false);
     const importing = ref(false);
@@ -213,18 +230,22 @@ export default {
     let handle = null;
 
     async function refresh() {
-      const [list, st, gp, vq, cf] = await Promise.all([
+      const [list, st, gp, vq, cf, gr, kg] = await Promise.all([
         listPages(currentSpace(), 'DRAFT'),
         getReviewStats(currentSpace()),
         listGaps(20),
         listVerifyQueue(currentSpace()),
         listConflicts(20),
+        listGroundings(currentSpace()),
+        getKgStats(currentSpace()),
       ]);
       drafts.value = list;
       stats.value = st;
       gaps.value = gp;
       verifyQueue.value = vq;
       conflictsList.value = cf;
+      groundings.value = gr;
+      kgStatsText.value = kg ? `${kg.entities ?? kg.ENTITIES ?? 0} 实体 / ${kg.activeEdges ?? kg.ACTIVEEDGES ?? 0} 活跃边` : '';
     }
 
     onMounted(refresh);
@@ -372,6 +393,14 @@ export default {
       await refresh();
     }
 
+    /** grounding 裁决(M1-K):NEW 入图 / IGNORED 丢弃(MERGED 需指定目标,界面暂以 NEW/IGNORED 为主) */
+    async function decide(g, action) {
+      const id = g.ID ?? g.id;
+      const r = await decideGrounding(id, action, currentSpace());
+      if (!r.ok) { alert('裁决失败(HTTP ' + r.status + ')'); return; }
+      await refresh();
+    }
+
     /** 全量导出(M1-C 开放导出):ZIP 下载,政企投标"无锁定"卖点的功能面 */
     async function doExport() {
       exporting.value = true;
@@ -405,11 +434,12 @@ export default {
     }
 
       return {
-      drafts, stats, gaps, verifyQueue, conflictsList, inspecting, verifying, importing, exporting, fileInput, expanded, previews,
+      drafts, stats, gaps, verifyQueue, conflictsList, groundings, kgStatsText,
+      inspecting, verifying, importing, exporting, fileInput, expanded, previews,
       showDialog, drafting, draftTopic, draftMaterial, draftPreview, draftError, deepMode,
       refresh, openDraftDialog, closeDialog, startDraft, cancelDraft,
       togglePreview, gotoEdit, doPublish, doReject, runInspection, ignoreGap,
-      pickFile, onFilePicked, doExport, runVerifyInspection, doVerify, resolve,
+      pickFile, onFilePicked, doExport, runVerifyInspection, doVerify, resolve, decide,
     };
   },
 };

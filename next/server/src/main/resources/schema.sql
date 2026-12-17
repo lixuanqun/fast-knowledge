@@ -172,6 +172,69 @@ CREATE TABLE IF NOT EXISTS fk_eval_run_item (
 CREATE INDEX IF NOT EXISTS idx_eval_case_ds ON fk_eval_case (dataset_id);
 CREATE INDEX IF NOT EXISTS idx_eval_item_run ON fk_eval_run_item (run_id);
 
+-- M1-K 知识图谱+轻本体(本体评估路线 A:不新增图库/类型外置配置/起步≤30 类型)
+-- 轻本体类型字典(版本化配置;实体/关系类型 + 术语别名)
+CREATE TABLE IF NOT EXISTS fk_kg_type (
+    name  VARCHAR(64) NOT NULL,
+    kind  VARCHAR(16) NOT NULL,              -- ENTITY / RELATION
+    aliases VARCHAR(255) NULL,
+    PRIMARY KEY (name, kind)
+);
+
+-- 实体与关系(邻接表;bi-temporal:valid_until NULL=当前有效,取代=失效而非删除)
+CREATE TABLE IF NOT EXISTS fk_kg_entity (
+    id              VARCHAR(64)  NOT NULL PRIMARY KEY,
+    space_id        VARCHAR(64)  NOT NULL DEFAULT 'default',
+    name            VARCHAR(128) NOT NULL,
+    type            VARCHAR(64)  NOT NULL,
+    description     VARCHAR(512) NULL,
+    source_block_id VARCHAR(64)  NULL
+);
+
+CREATE TABLE IF NOT EXISTS fk_kg_edge (
+    id                VARCHAR(64) NOT NULL PRIMARY KEY,
+    space_id          VARCHAR(64) NOT NULL DEFAULT 'default',
+    src_entity_id     VARCHAR(64) NOT NULL,
+    dst_entity_id     VARCHAR(64) NOT NULL,
+    relation          VARCHAR(64) NOT NULL,
+    weight            DOUBLE      NOT NULL DEFAULT 1,
+    evidence_block_id VARCHAR(64) NULL,
+    valid_from        TIMESTAMP   NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    valid_until       TIMESTAMP   NULL
+);
+
+-- grounding 待裁决队列(抽取实体名未匹配既有实体 → 人裁 合并/新建/忽略)
+CREATE TABLE IF NOT EXISTS fk_kg_grounding (
+    id              VARCHAR(64)  NOT NULL PRIMARY KEY,
+    space_id        VARCHAR(64)  NOT NULL DEFAULT 'default',
+    proposed_name   VARCHAR(128) NOT NULL,
+    type            VARCHAR(64)  NOT NULL,
+    source_block_id VARCHAR(64)  NULL,
+    status          VARCHAR(16)  NOT NULL DEFAULT 'OPEN',   -- OPEN/MERGED/NEW/IGNORED
+    merged_to       VARCHAR(64)  NULL,
+    created_at      TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_kg_entity_name ON fk_kg_entity (space_id, name);
+CREATE INDEX IF NOT EXISTS idx_kg_edge_src ON fk_kg_edge (src_entity_id);
+CREATE INDEX IF NOT EXISTS idx_kg_edge_dst ON fk_kg_edge (dst_entity_id);
+CREATE INDEX IF NOT EXISTS idx_kg_grounding_status ON fk_kg_grounding (status);
+
+-- 起步类型字典(≤30,红线三)
+MERGE INTO fk_kg_type (name, kind) KEY(name, kind) VALUES ('设备', 'ENTITY');
+MERGE INTO fk_kg_type (name, kind) KEY(name, kind) VALUES ('部门', 'ENTITY');
+MERGE INTO fk_kg_type (name, kind) KEY(name, kind) VALUES ('制度', 'ENTITY');
+MERGE INTO fk_kg_type (name, kind) KEY(name, kind) VALUES ('流程', 'ENTITY');
+MERGE INTO fk_kg_type (name, kind) KEY(name, kind) VALUES ('岗位', 'ENTITY');
+MERGE INTO fk_kg_type (name, kind) KEY(name, kind) VALUES ('指标', 'ENTITY');
+MERGE INTO fk_kg_type (name, kind) KEY(name, kind) VALUES ('场所', 'ENTITY');
+MERGE INTO fk_kg_type (name, kind) KEY(name, kind) VALUES ('规定了', 'RELATION');
+MERGE INTO fk_kg_type (name, kind) KEY(name, kind) VALUES ('适用于', 'RELATION');
+MERGE INTO fk_kg_type (name, kind) KEY(name, kind) VALUES ('要求', 'RELATION');
+MERGE INTO fk_kg_type (name, kind) KEY(name, kind) VALUES ('负责', 'RELATION');
+MERGE INTO fk_kg_type (name, kind) KEY(name, kind) VALUES ('取代', 'RELATION');
+MERGE INTO fk_kg_type (name, kind) KEY(name, kind) VALUES ('属于', 'RELATION');
+
 -- M1-D 块索引(检索单元=块;在线块与文件解析块同池原则的 3.0 起步形态)
 -- embed_vec:逗号分隔 float32;embedding 未配置时为 NULL(降级纯关键词)
 CREATE TABLE IF NOT EXISTS fk_block (

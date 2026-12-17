@@ -36,16 +36,19 @@ public class SearchService implements ApplicationRunner {
     private final BlockRepository blocks;
     private final PageRepository pages;
     private final EmbeddingClient embeddings;
+    private final com.fk.next.server.kg.GraphRecallService graphRecall;
 
     /** blockId → 向量(仅 embedding 启用时非空) */
     private final Map<String, float[]> vecIndex = new ConcurrentHashMap<>();
     /** blockId → 块行(含 content,关键词路用) */
     private final Map<String, BlockRepository.BlockRow> metaIndex = new ConcurrentHashMap<>();
 
-    public SearchService(BlockRepository blocks, PageRepository pages, EmbeddingClient embeddings) {
+    public SearchService(BlockRepository blocks, PageRepository pages, EmbeddingClient embeddings,
+                         com.fk.next.server.kg.GraphRecallService graphRecall) {
         this.blocks = blocks;
         this.pages = pages;
         this.embeddings = embeddings;
+        this.graphRecall = graphRecall;
     }
 
     @Override
@@ -152,6 +155,18 @@ public class SearchService implements ApplicationRunner {
             for (Map.Entry<String, Double> e : ksim) {
                 rrf.merge(e.getKey(), 1.0 / (RRF_K + ++rank), Double::sum);
             }
+        }
+        // 图谱路(M1-K):实体链接 → 1-2 跳邻边证据块进统一融合
+        try {
+            List<String> gblocks = graphRecall.recallBlockIds(space, q);
+            int rank = 0;
+            for (String bid : gblocks) {
+                if (metaIndex.containsKey(bid)) {
+                    rrf.merge(bid, 1.0 / (RRF_K + ++rank), Double::sum);
+                }
+            }
+        } catch (Exception e) {
+            log.warn("[search] graph recall failed, skip graph path", e);
         }
         Map<String, String> titles = pageTitles();
         List<Hit> out = new ArrayList<>();

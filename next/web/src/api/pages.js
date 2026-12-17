@@ -114,3 +114,24 @@ export async function resolveConflict(conflictId, action) {
     });
     return { ok: resp.ok, status: resp.status };
 }
+
+/** M1-K 图谱:grounding 待裁决队列 */
+export async function listGroundings(spaceId = 'default') {
+    const resp = await fetch(`/api/kg/groundings?spaceId=${encodeURIComponent(spaceId)}`, { headers: authHeaders() });
+    return resp.ok ? await resp.json() : [];
+}
+
+/** grounding 裁决:NEW=新建实体 / MERGED=并入既有 / IGNORED=忽略 */
+export async function decideGrounding(groundingId, action, spaceId = 'default', mergedTo = '') {
+    const resp = await fetch(`/api/kg/groundings/${groundingId}/decide`, {
+        method: 'POST',
+        headers: authHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ action, spaceId, mergedTo }),
+    });
+    return { ok: resp.ok, status: resp.status };
+}
+
+export async function getKgStats(spaceId = 'default') {
+    const resp = await fetch(`/api/kg/stats?spaceId=${encodeURIComponent(spaceId)}`, { headers: authHeaders() });
+    return resp.ok ? await resp.json() : null;
+}
