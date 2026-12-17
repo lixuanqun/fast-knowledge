@@ -32,11 +32,14 @@ public class DraftService {
     private final AgentPort agentPort;
     private final PageRepository pages;
     private final DraftTaskRepository tasks;
+    private final com.fk.next.server.notify.NotificationService notifications;
 
-    public DraftService(AgentPort agentPort, PageRepository pages, DraftTaskRepository tasks) {
+    public DraftService(AgentPort agentPort, PageRepository pages, DraftTaskRepository tasks,
+                        com.fk.next.server.notify.NotificationService notifications) {
         this.agentPort = agentPort;
         this.pages = pages;
         this.tasks = tasks;
+        this.notifications = notifications;
     }
 
     /** 起草一个页面候选:SSE 流推进度,成功时补发 draft_saved 事件(含 pageId) */
@@ -76,6 +79,7 @@ public class DraftService {
                             // LLM 已结束,以下为短事务 DB 写入
                             PageRepository.Page page = pages.createAiDraft(
                                     space, titleOf(cleanTopic, md), md, md, sourceSummary(cleanTopic, material));
+                            notifications.notify("DRAFT_READY", "AI 起草「" + page.title() + "」待审核");
                             tasks.markDone(taskId, page.id());
                             sink.tryEmitNext(SseProtocol.event("draft_saved", null,
                                     Map.of("pageId", page.id(), "taskId", taskId, "title", page.title())));
@@ -124,6 +128,7 @@ public class DraftService {
             PageRepository.Page page = pages.createAiDraft(
                     space, titleOf(cleanTopic, md), md, md,
                     sourceSummary(cleanTopic, material), sourceFileId);
+            notifications.notify("DRAFT_READY", "AI 起草「" + page.title() + "」待审核");
             tasks.markDone(taskId, page.id());
             return page;
         } catch (Exception e) {
@@ -135,7 +140,9 @@ public class DraftService {
 
     /** 草稿落库(DRAFT + AI 快照),SSE 与阻塞两条路径共用 */
     public PageRepository.Page saveDraft(String topic, String md, String sourceSummary) {
-        return pages.createAiDraft("default", titleOf(topic, md), md, md, sourceSummary);
+        PageRepository.Page page = pages.createAiDraft("default", titleOf(topic, md), md, md, sourceSummary);
+        notifications.notify("DRAFT_READY", "AI 起草「" + page.title() + "」待审核");
+        return page;
     }
 
     private String requireTopic(String topic) {

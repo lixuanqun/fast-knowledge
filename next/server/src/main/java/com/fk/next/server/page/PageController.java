@@ -50,7 +50,7 @@ public class PageController {
     public PageRepository.Page create(@RequestBody PageInput in, HttpServletRequest request) {
         String spaceId = in.spaceId() == null ? "default" : in.spaceId();
         spaces.requireWrite(spaceId, spaces.actor(request));
-        return pages.create(spaceId, in.title(), in.contentMd());
+        return pages.create(spaceId, in.title(), in.contentMd(), spaces.actor(request).username());
     }
 
     @GetMapping("/{id}")

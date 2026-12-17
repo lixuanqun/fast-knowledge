@@ -40,6 +40,7 @@ public class PageRepository {
             rs.getTimestamp("verified_at"),
             rs.getTimestamp("verify_due_at"),
             rs.getString("superseded_by"),
+            rs.getString("created_by"),
             rs.getTimestamp("created_at"),
             rs.getTimestamp("updated_at"));
 
@@ -47,7 +48,7 @@ public class PageRepository {
     public record Page(String id, String spaceId, String title, String contentMd, String status,
                        int version, boolean aiGenerated, String sourceSummary,
                        String verifiedBy, Timestamp verifiedAt, Timestamp verifyDueAt,
-                       String supersededBy,
+                       String supersededBy, String createdBy,
                        Timestamp createdAt, Timestamp updatedAt) {
         /** 验证徽章态：未验证 / 已验证(有效期内) / 已过期 */
         public String verifyBadge() {
@@ -62,9 +63,14 @@ public class PageRepository {
     }
 
     public Page create(String spaceId, String title, String contentMd) {
+        return create(spaceId, title, contentMd, null);
+    }
+
+    /** M2-C 贡献统计:记录创建者 */
+    public Page create(String spaceId, String title, String contentMd, String createdBy) {
         String id = newId();
-        jdbc.update("INSERT INTO fk_page (id, space_id, title, content_md) VALUES (?,?,?,?)",
-                id, spaceId, title, contentMd == null ? "" : contentMd);
+        jdbc.update("INSERT INTO fk_page (id, space_id, title, content_md, created_by) VALUES (?,?,?,?,?)",
+                id, spaceId, title, contentMd == null ? "" : contentMd, createdBy);
         return findById(id).orElseThrow();
     }
 
@@ -78,8 +84,8 @@ public class PageRepository {
                               String sourceSummary, String sourceFileId) {
         String id = newId();
         jdbc.update("""
-                INSERT INTO fk_page (id, space_id, title, content_md, status, ai_generated, ai_draft_md, source_summary, source_file_id)
-                VALUES (?,?,?,?,?,?,?,?,?)""",
+                INSERT INTO fk_page (id, space_id, title, content_md, status, ai_generated, ai_draft_md, source_summary, source_file_id, created_by)
+                VALUES (?,?,?,?,?,?,?,?,?, 'ai')""",
                 id, spaceId, title, contentMd == null ? "" : contentMd,
                 STATUS_DRAFT, 1, aiDraftMd, sourceSummary, sourceFileId);
         return findById(id).orElseThrow();

@@ -44,6 +44,10 @@
         <div class="stat-label">待裁冲突</div>
       </div>
       <div class="stat-card">
+        <div class="stat-num">{{ stats.activity7d ?? 0 }}</div>
+        <div class="stat-label">7日活跃</div>
+      </div>
+      <div class="stat-card">
         <div class="stat-num ok">{{ stats.verifyCoverage ?? 0 }}%</div>
         <div class="stat-label">验证覆盖率</div>
       </div>
@@ -162,6 +166,24 @@
       </div>
     </div>
 
+    <!-- 贡献榜(M2-C 贡献激励):编写/审核/背书加权,让专家贡献被看见 -->
+    <div class="gap-section" v-if="contrib.length">
+      <div class="gap-head">
+        <h3>贡献榜<span class="gap-hint">(背书×3 > 转正×2 = 创建×2 > 驳回×1;AI 单列)</span></h3>
+      </div>
+      <div class="contrib-list">
+        <div class="contrib-row" v-for="(c, i) in contrib" :key="c.ACTOR ?? c.actor">
+          <span class="contrib-rank">{{ i + 1 }}</span>
+          <span class="contrib-name">{{ c.ACTOR ?? c.actor }}</span>
+          <span class="contrib-detail">
+            创建 {{ c.CREATED ?? c.created }} · 转正 {{ c.PUBLISHED ?? c.published }}
+            · 背书 {{ c.VERIFIED ?? c.verified }} · 驳回 {{ c.REJECTED ?? c.rejected }}
+          </span>
+          <span class="contrib-score">{{ c.SCORE ?? c.score }} 分</span>
+        </div>
+      </div>
+    </div>
+
     <!-- 候选列表 -->
     <div class="cand-list" v-if="drafts.length">
       <div class="cand-card" v-for="d in drafts" :key="d.id">
@@ -200,6 +222,7 @@ import { researchStream } from '../api/research.js';
 import { importFile } from '../api/files.js';
 import { exportAllZip } from '../api/export.js';
 import { currentSpace } from '../api/spaces.js';
+import { getContrib } from '../api/admin.js';
 
 export default {
   name: 'ReviewView',
@@ -212,6 +235,7 @@ export default {
     const conflictsList = ref([]);
     const groundings = ref([]);
     const kgStatsText = ref('');
+    const contrib = ref([]);
     const inspecting = ref(false);
     const verifying = ref(false);
     const importing = ref(false);
@@ -230,7 +254,7 @@ export default {
     let handle = null;
 
     async function refresh() {
-      const [list, st, gp, vq, cf, gr, kg] = await Promise.all([
+      const [list, st, gp, vq, cf, gr, kg, cb] = await Promise.all([
         listPages(currentSpace(), 'DRAFT'),
         getReviewStats(currentSpace()),
         listGaps(20),
@@ -238,6 +262,7 @@ export default {
         listConflicts(20),
         listGroundings(currentSpace()),
         getKgStats(currentSpace()),
+        getContrib().catch(() => []),
       ]);
       drafts.value = list;
       stats.value = st;
@@ -246,6 +271,7 @@ export default {
       conflictsList.value = cf;
       groundings.value = gr;
       kgStatsText.value = kg ? `${kg.entities ?? kg.ENTITIES ?? 0} 实体 / ${kg.activeEdges ?? kg.ACTIVEEDGES ?? 0} 活跃边` : '';
+      contrib.value = cb || [];
     }
 
     onMounted(refresh);
@@ -434,7 +460,7 @@ export default {
     }
 
       return {
-      drafts, stats, gaps, verifyQueue, conflictsList, groundings, kgStatsText,
+      drafts, stats, gaps, verifyQueue, conflictsList, groundings, kgStatsText, contrib,
       inspecting, verifying, importing, exporting, fileInput, expanded, previews,
       showDialog, drafting, draftTopic, draftMaterial, draftPreview, draftError, deepMode,
       refresh, openDraftDialog, closeDialog, startDraft, cancelDraft,
@@ -510,6 +536,17 @@ button:disabled { opacity: 0.55; cursor: default; }
 .badge.VERIFIED { background: var(--fk-success-bg); color: var(--fk-success); }
 .btn-verify { background: var(--fk-success); border-color: var(--fk-success); color: #fff; }
 .btn-verify:hover:not(:disabled) { opacity: 0.88; color: #fff; }
+
+.contrib-list { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.contrib-row { display: flex; gap: 10px; align-items: center; font-size: 13px; color: var(--fk-text-regular); }
+.contrib-rank {
+    width: 22px; height: 22px; border-radius: 50%; flex-shrink: 0;
+    background: var(--fk-primary-light); color: var(--fk-primary);
+    display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700;
+}
+.contrib-name { font-weight: 600; min-width: 80px; }
+.contrib-detail { color: var(--fk-text-secondary); font-size: 12px; flex: 1; }
+.contrib-score { color: var(--fk-primary); font-weight: 700; }
 .cand-card {
   display: flex; justify-content: space-between; gap: 12px; align-items: flex-start;
   background: var(--fk-card-bg); border: 1px solid var(--fk-border);

@@ -43,12 +43,14 @@ public class ReviewController {
     private final SearchService searchService;
     private final com.fk.next.server.space.SpaceService spaces;
     private final com.fk.next.server.kg.KgExtractService kgExtract;
+    private final org.springframework.jdbc.core.JdbcTemplate pagesJdbc;
 
     public ReviewController(PageRepository pages, ReviewLogRepository reviewLog,
                             GapRepository gaps, GapInspectionService inspection,
                             ConflictRepository conflicts, ConflictService conflictService,
                             SearchService searchService, com.fk.next.server.space.SpaceService spaces,
-                            com.fk.next.server.kg.KgExtractService kgExtract) {
+                            com.fk.next.server.kg.KgExtractService kgExtract,
+                            org.springframework.jdbc.core.JdbcTemplate pagesJdbc) {
         this.pages = pages;
         this.reviewLog = reviewLog;
         this.gaps = gaps;
@@ -58,6 +60,7 @@ public class ReviewController {
         this.searchService = searchService;
         this.spaces = spaces;
         this.kgExtract = kgExtract;
+        this.pagesJdbc = pagesJdbc;
     }
 
     @PostMapping("/api/pages/{id}/publish")
@@ -139,6 +142,14 @@ public class ReviewController {
         out.put("pending", Math.max(drafts - adopted - rejected, 0));
         out.put("openGaps", gaps.countOpen());
         out.put("openConflicts", conflicts.countOpen());
+        // M2-C 健康度活跃度:近 7 天页面更新数 + 问答数(运营健康指标)
+        Integer activePages = pagesJdbc.queryForObject(
+                "SELECT COUNT(*) FROM fk_page WHERE space_id = ? AND updated_at >= DATEADD('DAY', -7, CURRENT_TIMESTAMP)",
+                Integer.class, spaceId);
+        Integer activeQa = pagesJdbc.queryForObject(
+                "SELECT COUNT(*) FROM fk_qa_session WHERE created_at >= DATEADD('DAY', -7, CURRENT_TIMESTAMP)",
+                Integer.class);
+        out.put("activity7d", (activePages == null ? 0 : activePages) + (activeQa == null ? 0 : activeQa));
         out.put("verifyCoverage", Math.round(pages.verifyCoverage(spaceId) * 10) / 10.0); // §8.1 质量护栏
         out.put("adoptionRate", Math.round(adoptionRate * 1000) / 10.0); // 百分比,1 位小数
         return out;

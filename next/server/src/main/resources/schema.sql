@@ -235,6 +235,22 @@ CREATE TABLE IF NOT EXISTS fk_llm_trace (
 
 CREATE INDEX IF NOT EXISTS idx_trace_scene_time ON fk_llm_trace (scene, created_at);
 
+-- M2-C 贡献激励与站内通知
+ALTER TABLE fk_page ADD COLUMN IF NOT EXISTS created_by VARCHAR(64) NULL;
+
+CREATE TABLE IF NOT EXISTS fk_notification (
+    id         BIGINT       NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    kind       VARCHAR(32)  NOT NULL,       -- DRAFT_READY/CONFLICT/UNVERIFIED/GAP_DRAFTED/VERIFIED
+    payload    VARCHAR(512) NOT NULL,
+    created_at TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 每用户已读游标(未读 = id > cursor)
+CREATE TABLE IF NOT EXISTS fk_notif_read (
+    user_id      BIGINT NOT NULL PRIMARY KEY,
+    last_read_id BIGINT NOT NULL DEFAULT 0
+);
+
 -- 起步类型字典(≤30,红线三)
 MERGE INTO fk_kg_type (name, kind) KEY(name, kind) VALUES ('设备', 'ENTITY');
 MERGE INTO fk_kg_type (name, kind) KEY(name, kind) VALUES ('部门', 'ENTITY');

@@ -32,12 +32,15 @@ public class VerifyInspectionService {
     private final PageRepository pages;
     private final VerifyLogRepository verifyLog;
     private final AgentPort agentPort;
+    private final com.fk.next.server.notify.NotificationService notifications;
     private final ObjectMapper json = new ObjectMapper();
 
-    public VerifyInspectionService(PageRepository pages, VerifyLogRepository verifyLog, AgentPort agentPort) {
+    public VerifyInspectionService(PageRepository pages, VerifyLogRepository verifyLog, AgentPort agentPort,
+                                   com.fk.next.server.notify.NotificationService notifications) {
         this.pages = pages;
         this.verifyLog = verifyLog;
         this.agentPort = agentPort;
+        this.notifications = notifications;
     }
 
     /** 每日自动质检(首次延迟 15 分钟) */
@@ -74,6 +77,8 @@ public class VerifyInspectionService {
                     auto ? VerifyLogRepository.AUTO_UNVERIFY : null);
             if (auto) {
                 pages.unverify(p.id());
+                notifications.notify("UNVERIFIED", "AI 质检高置信撤背书:「" + p.title() + "」("
+                        + v.confidence() + ") " + v.reasons());
                 autoUnverified.add(Map.of("pageId", p.id(), "title", p.title(),
                         "confidence", v.confidence(), "reasons", v.reasons()));
             } else {

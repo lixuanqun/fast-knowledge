@@ -27,10 +27,13 @@ public class GapInspectionService {
 
     private final GapRepository gaps;
     private final DraftService drafts;
+    private final com.fk.next.server.notify.NotificationService notifications;
 
-    public GapInspectionService(GapRepository gaps, DraftService drafts) {
+    public GapInspectionService(GapRepository gaps, DraftService drafts,
+                                com.fk.next.server.notify.NotificationService notifications) {
         this.gaps = gaps;
         this.drafts = drafts;
+        this.notifications = notifications;
     }
 
     /** 每小时自动巡检(首次延迟 10 分钟,避开启动期) */
@@ -60,6 +63,8 @@ public class GapInspectionService {
                 skipped.add(Map.of("gapId", gap.id(), "query", gap.query(), "reason", "draft failed"));
             } else {
                 gaps.markDrafted(gap.id(), page.id());
+                notifications.notify("GAP_DRAFTED", "缺口「" + gap.query() + "」已自动起草候选「"
+                        + page.title() + "」,待裁决");
                 drafted.add(Map.of("gapId", gap.id(), "query", gap.query(),
                         "pageId", page.id(), "title", page.title()));
             }

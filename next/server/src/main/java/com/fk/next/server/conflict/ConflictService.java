@@ -30,14 +30,17 @@ public class ConflictService {
     private final ConflictRepository conflicts;
     private final com.fk.next.server.search.SearchService searchService;
     private final com.fk.next.server.kg.KgRepository kgRepo;
+    private final com.fk.next.server.notify.NotificationService notifications;
 
     public ConflictService(PageRepository pages, ConflictRepository conflicts,
                            com.fk.next.server.search.SearchService searchService,
-                           com.fk.next.server.kg.KgRepository kgRepo) {
+                           com.fk.next.server.kg.KgRepository kgRepo,
+                           com.fk.next.server.notify.NotificationService notifications) {
         this.pages = pages;
         this.conflicts = conflicts;
         this.searchService = searchService;
         this.kgRepo = kgRepo;
+        this.notifications = notifications;
     }
 
     /** 转正挂钩:检测新页与既有已发布页的冲突候选 */
@@ -51,6 +54,8 @@ public class ConflictService {
             double sim = jaccard(base, bigrams(o.contentMd() == null ? "" : o.contentMd()));
             if (sim >= THRESHOLD) {
                 conflicts.record(newPage.id(), o.id(), Math.round(sim * 1000) / 1000.0);
+                notifications.notify("CONFLICT", "冲突候选:「" + newPage.title() + "」⇄「" + o.title()
+                        + "」相似度 " + Math.round(sim * 100) + "%,待裁决");
                 sims.add(sim);
             }
         }

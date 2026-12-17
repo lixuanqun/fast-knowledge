@@ -38,6 +38,12 @@ export async function getLlmUsage(days = 30) {
     return resp.ok ? await resp.json() : null;
 }
 
+/** M2-C 贡献榜(编写/审核/驳回/背书加权) */
+export async function getContrib() {
+    const resp = await fetch('/api/ops/contrib', { headers: authHeaders() });
+    return resp.ok ? await resp.json() : [];
+}
+
 /** MCP client 连通性测试:列远端工具(M1-J) */
 export async function testMcp() {
     const resp = await fetch('/api/mcp/client/tools', { headers: authHeaders() });

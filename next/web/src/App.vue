@@ -40,6 +40,22 @@
           <select class="space-select" v-model="space" @change="switchSpace" title="当前空间">
             <option v-for="s in spaceList" :key="s.id" :value="s.id">{{ s.name }}</option>
           </select>
+          <button class="theme-btn bell" @click="toggleBell" title="站内通知">
+            🔔<span class="bell-badge" v-if="notifCount > 0">{{ notifCount }}</span>
+          </button>
+          <div class="bell-panel" v-if="bellOpen">
+            <div class="bell-head">
+              <span>站内通知</span>
+              <button class="btn-mini" @click="markRead">全部已读</button>
+            </div>
+            <div class="bell-list">
+              <div class="bell-item" v-for="n in notifs" :key="n.ID ?? n.id">
+                <span class="bell-kind">{{ n.KIND ?? n.kind }}</span>
+                <span class="bell-payload">{{ n.PAYLOAD ?? n.payload }}</span>
+              </div>
+              <div class="bell-empty" v-if="!notifs.length">暂无未读通知</div>
+            </div>
+          </div>
           <span class="user-chip" v-if="user">
             <span class="user-avatar">{{ (user.displayName || user.username || '?').slice(0, 1) }}</span>
             {{ user.displayName || user.username }}
@@ -58,13 +74,37 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { getUser, logout } from './api/auth.js';
 import { listSpaces, currentSpace, setCurrentSpace } from './api/spaces.js';
+import { getNotifications, markNotificationsRead } from './api/notifications.js';
 
 const route = useRoute();
 const router = useRouter();
+const notifCount = ref(0);
+const notifs = ref([]);
+const bellOpen = ref(false);
+let bellTimer = null;
+
+async function pollNotifs() {
+    try {
+        const r = await getNotifications(20);
+        notifCount.value = r.count || 0;
+        notifs.value = r.items || [];
+    } catch { /* 未登录忽略 */ }
+}
+onMounted(() => { pollNotifs(); bellTimer = setInterval(pollNotifs, 30000); });
+onBeforeUnmount(() => clearInterval(bellTimer));
+
+async function toggleBell() {
+    bellOpen.value = !bellOpen.value;
+    if (bellOpen.value) await pollNotifs();
+}
+async function markRead() {
+    await markNotificationsRead();
+    await pollNotifs();
+}
 const space = ref(currentSpace());
 const spaceList = ref([{ id: space.value, name: space.value }]);
 onMounted(async () => {
@@ -180,5 +220,25 @@ const pageTitle = computed(() => route.meta?.title || '知识问答');
     background: var(--fk-card-bg); color: var(--fk-text-regular); font-size: 13px;
     max-width: 160px;
 }
+.bell { position: relative; }
+.bell-badge {
+    position: absolute; top: -4px; right: -4px;
+    background: var(--fk-danger); color: #fff; border-radius: 10px;
+    font-size: 10px; padding: 0 5px; line-height: 16px;
+}
+.bell-panel {
+    position: absolute; top: 52px; right: 16px; z-index: 60; width: 380px;
+    background: var(--fk-card-bg); border: 1px solid var(--fk-border);
+    border-radius: var(--fk-card-radius); box-shadow: var(--fk-card-shadow);
+    padding: 10px 12px;
+}
+.bell-head { display: flex; justify-content: space-between; align-items: center;
+    font-size: 13px; font-weight: 600; color: var(--fk-text-primary); margin-bottom: 8px; }
+.bell-list { max-height: 320px; overflow: auto; display: flex; flex-direction: column; gap: 6px; }
+.bell-item { font-size: 12px; color: var(--fk-text-regular); display: flex; gap: 6px; }
+.bell-kind { flex-shrink: 0; color: var(--fk-primary); font-weight: 600; }
+.bell-empty { font-size: 12px; color: var(--fk-text-secondary); text-align: center; padding: 12px 0; }
+.btn-mini { padding: 2px 10px; font-size: 12px; border: 1px solid var(--fk-border);
+    border-radius: 6px; background: var(--fk-card-bg); color: var(--fk-text-regular); cursor: pointer; }
 .main-content { flex: 1; overflow: auto; padding: 20px 24px; }
 </style>
